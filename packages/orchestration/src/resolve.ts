@@ -41,19 +41,26 @@ export function settingValue(settings: ResolvedSetting[], key: string): SettingV
 /** Spoken English runs at about 2.5 words a second; the script gets that as a word budget. */
 const WORDS_PER_SECOND = 2.5;
 
-/** Settings computed from others. They take the source of the setting they came from. */
-export function deriveSettings(settings: ResolvedSetting[]): ResolvedSetting[] {
-  return deriveLook(deriveWordBudget(settings));
+/**
+ * Settings computed from others. They take the source of the setting they came from. The
+ * budget is in the language's own unit (words for English, characters for Chinese), at the
+ * rate its route gives.
+ */
+export function deriveSettings(
+  settings: ResolvedSetting[],
+  unitsPerSecond: number = WORDS_PER_SECOND,
+): ResolvedSetting[] {
+  return deriveLook(deriveWordBudget(settings, unitsPerSecond));
 }
 
-function deriveWordBudget(settings: ResolvedSetting[]): ResolvedSetting[] {
+function deriveWordBudget(settings: ResolvedSetting[], unitsPerSecond: number): ResolvedSetting[] {
   const duration = settings.find((s) => s.key === 'durationSeconds');
   if (!duration || typeof duration.value !== 'number') return settings;
   return [
     ...settings.filter((s) => s.key !== 'wordBudget'),
     {
       key: 'wordBudget',
-      value: Math.round(duration.value * WORDS_PER_SECOND),
+      value: Math.round(duration.value * unitsPerSecond),
       source: duration.source,
       overridden: [],
     },

@@ -5,20 +5,24 @@ import type { TrendView } from '@cgp/contracts';
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, Select, Tabs } from '@cgp/ui';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useT } from '@/i18n/client';
+import { trendsViewMessages } from './trends-view.messages';
+
+type MessageKey = keyof typeof trendsViewMessages.en;
 
 type Angle = 'contrarian' | 'howTo' | 'predictive';
 
-const ANGLE_LABELS: Record<Angle, string> = {
-  contrarian: 'Contrarian',
-  howTo: 'How-to',
-  predictive: 'Predictive',
+const ANGLE_LABELS: Record<Angle, MessageKey> = {
+  contrarian: 'angleContrarian',
+  howTo: 'angleHowTo',
+  predictive: 'anglePredictive',
 };
 
-const STAGE_LABEL: Record<TrendView['lifecycleStage'], string> = {
-  rising: 'Rising',
-  peak: 'Peaking',
-  evergreen: 'Evergreen',
-  decaying: 'Fading',
+const STAGE_LABEL: Record<TrendView['lifecycleStage'], MessageKey> = {
+  rising: 'stageRising',
+  peak: 'stagePeak',
+  evergreen: 'stageEvergreen',
+  decaying: 'stageDecaying',
 };
 
 const STAGE_TONE: Record<TrendView['lifecycleStage'], 'good' | 'accent' | 'neutral' | 'warn'> = {
@@ -28,11 +32,12 @@ const STAGE_TONE: Record<TrendView['lifecycleStage'], 'good' | 'accent' | 'neutr
   decaying: 'warn',
 };
 
-const SOURCE_LABEL: Record<TrendView['sourcePlatform'], string> = {
-  youtube: 'YouTube',
-  autocomplete: 'Search',
-  reddit: 'Reddit',
-  blended: 'Blended',
+/** Platform names are brand names and stay as they are; the rest are message keys. */
+const SOURCE_LABEL: Record<TrendView['sourcePlatform'], { name: string } | { key: MessageKey }> = {
+  youtube: { name: 'YouTube' },
+  autocomplete: { key: 'sourceSearch' },
+  reddit: { name: 'Reddit' },
+  blended: { key: 'sourceBlended' },
 };
 
 function TrendCard({
@@ -46,7 +51,9 @@ function TrendCard({
   saved: boolean;
   onToggleSave: (trendId: string, save: boolean) => void;
 }) {
+  const t = useT(trendsViewMessages);
   const [angle, setAngle] = useState<Angle>('contrarian');
+  const source = SOURCE_LABEL[trend.sourcePlatform];
   const [saving, setSaving] = useState(false);
 
   const angleText = trend.creativeAngles[angle];
@@ -63,8 +70,8 @@ function TrendCard({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={STAGE_TONE[trend.lifecycleStage]}>{STAGE_LABEL[trend.lifecycleStage]}</Badge>
-            <Badge tone="neutral">{SOURCE_LABEL[trend.sourcePlatform]}</Badge>
+            <Badge tone={STAGE_TONE[trend.lifecycleStage]}>{t(STAGE_LABEL[trend.lifecycleStage])}</Badge>
+            <Badge tone="neutral">{'name' in source ? source.name : t(source.key)}</Badge>
             {trend.searchVolumeIndicator ? (
               <span className="text-caption text-faint">{trend.searchVolumeIndicator}</span>
             ) : null}
@@ -75,7 +82,7 @@ function TrendCard({
           <span className="text-title font-display font-semibold text-ink font-mono tabular-nums">
             {trend.velocityScore}
           </span>
-          <span className="text-caption text-faint">velocity</span>
+          <span className="text-caption text-faint">{t('velocity')}</span>
         </div>
       </div>
 
@@ -83,12 +90,12 @@ function TrendCard({
 
       <div className="flex flex-col gap-2">
         <Tabs
-          label="Angle"
+          label={t('angle')}
           value={angle}
           onChange={setAngle}
           options={(['contrarian', 'howTo', 'predictive'] as Angle[]).map((a) => ({
             value: a,
-            label: ANGLE_LABELS[a],
+            label: t(ANGLE_LABELS[a]),
           }))}
         />
         <p className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-ink">
@@ -99,7 +106,7 @@ function TrendCard({
       {trend.suggestedHooks.length > 0 ? (
         <div className="flex flex-col gap-1.5">
           <p className="text-label font-medium uppercase tracking-wide text-muted">
-            Opening hooks
+            {t('openingHooks')}
           </p>
           <ul className="flex flex-col gap-1">
             {trend.suggestedHooks.slice(0, 3).map((hook, i) => (
@@ -129,7 +136,7 @@ function TrendCard({
           href={`/w/${workspaceId}/studio?kind=script&intent=${encodeURIComponent(useIntent)}`}
           className="flex-1"
         >
-          <Button className="w-full">Launch campaign</Button>
+          <Button className="w-full">{t('launchCampaign')}</Button>
         </Link>
         <Button
           type="button"
@@ -146,11 +153,11 @@ function TrendCard({
             onToggleSave(trend.id, !saved);
           }}
         >
-          {saved ? 'Saved' : 'Save'}
+          {saved ? t('saved') : t('save')}
         </Button>
       </div>
       {trend.estimatedLifespan ? (
-        <p className="text-caption text-faint">Estimated window: {trend.estimatedLifespan}</p>
+        <p className="text-caption text-faint">{t('estimatedWindow', { window: trend.estimatedLifespan })}</p>
       ) : null}
     </li>
   );
@@ -163,6 +170,7 @@ export function TrendsView({
   workspaceId: string;
   initial: TrendListView & { bookmarked: Record<string, boolean> };
 }) {
+  const t = useT(trendsViewMessages);
   const [niche, setNiche] = useState('');
   const [data, setData] = useState(initial);
   const [loading, setLoading] = useState(false);
@@ -181,12 +189,12 @@ export function TrendsView({
   return (
     <Card>
       <CardHeader
-        title="Rising right now"
-        note="Ingested from YouTube, search autocomplete and Reddit every few hours, then broken into angles by the same model that sharpens your prompts."
+        title={t('risingNow')}
+        note={t('risingNote')}
         action={
           data.niches.length > 0 ? (
             <Select
-              aria-label="Niche"
+              aria-label={t('niche')}
               value={niche}
               onChange={(e) => {
                 setNiche(e.target.value);
@@ -194,7 +202,7 @@ export function TrendsView({
               }}
               className="h-10 w-48"
             >
-              <option value="">All niches</option>
+              <option value="">{t('allNiches')}</option>
               {data.niches.map((n) => (
                 <option key={n} value={n}>
                   {n}
@@ -206,11 +214,11 @@ export function TrendsView({
       />
       <CardBody>
         {loading ? (
-          <p className="py-8 text-center text-sm text-muted">Loading…</p>
+          <p className="py-8 text-center text-sm text-muted">{t('loading')}</p>
         ) : data.trends.length === 0 ? (
           <EmptyState
-            title="Nothing on the radar yet"
-            description="The ingestion pass runs every few hours. The first batch can take a little while to show up — come back shortly, or check a different niche."
+            title={t('emptyTitle')}
+            description={t('emptyBody')}
           />
         ) : (
           <ul className="flex flex-col gap-4">

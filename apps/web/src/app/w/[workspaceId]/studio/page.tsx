@@ -3,9 +3,14 @@ import { brandKits, scoped } from '@cgp/db';
 import { listArt } from '@/server/art';
 import { getDb } from '@/server/runtime';
 import { requireWorkspace } from '@/server/session';
+import { getT } from '@/i18n/server';
+import { studioPageMessages } from './page.messages';
 import { Studio } from './studio';
 
-export const metadata = { title: 'Studio' };
+export async function generateMetadata() {
+  const t = await getT(studioPageMessages);
+  return { title: t('metaTitle') };
+}
 
 export default async function StudioPage({
   params,

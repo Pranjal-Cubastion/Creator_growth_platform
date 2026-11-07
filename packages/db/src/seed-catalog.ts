@@ -20,7 +20,14 @@ import { compilerProfiles, templates, templateVersions } from './schema';
 //       match the brief, as labelled cinematic sections rather than a shot-spec summary
 //   v9  video asks for a target length in seconds, not a scene count: the planner decides how
 //       many eight-second beats a free-flowing sequence needs
-export const COMPILER_PROFILE_VERSION = 9;
+//   v10 the voiceover is told to match the emotional tone of what's happening in each scene,
+//       not just summarise it in plain words — the old wording asked for a flat, conversational
+//       read, which is what made every narration sound the same regardless of the content
+//   v11 the video prompt now asks for sound explicitly — a labelled SOUND section alongside
+//       LIGHT/TEXTURE/MOOD, naming the diegetic sound effects and ambience the scene should
+//       carry (a collision has a crash, footsteps land, a street hums). Omni generates its own
+//       audio from the prompt it is given, and the prompt never once mentioned sound before this
+export const COMPILER_PROFILE_VERSION = 12;
 
 /**
  * The visual styles a compiled image, thumbnail or video prompt can be written in (WP57). The
@@ -254,6 +261,10 @@ export const COMPILER_PROFILES: Record<OutputType, CompilerProfileConfig> = {
         'ACTION AND CHOREOGRAPHY: what happens, in the order it happens, as one throughline.',
         'LIGHTING AND COLOR PALETTE: the light sources and three or four dominant colours.',
         'MATERIALS AND PHYSICS: how cloth, hair, water, dust, smoke or particles move and catch the light.',
+        'SOUND: the specific diegetic sound effects and ambience this moment produces — an impact',
+        'has a crash, feet land with a footfall, a door has a creak, a street has its own hum — named',
+        'plainly, not left to be inferred from the picture alone; omit only if the scene is genuinely',
+        'silent.',
         'POSITIVE CONSTRAINTS: four to six short visual-quality phrases in the chosen style\'s own vocabulary, such as the line work, grading or production polish wanted.',
         'Keep every fact, name and number from the brief. Invent no claim, statistic or offer.',
         'Never mention on screen text, captions, subtitles, logos or watermarks.',
@@ -278,6 +289,9 @@ export const COMPILER_PROFILES: Record<OutputType, CompilerProfileConfig> = {
         'LIGHT: the sources, their direction and colour, and what is in shadow.',
         'PALETTE: three or four colours that dominate the frame.',
         'TEXTURE: how cloth, hair, water, steam, dust or smoke behave in this shot.',
+        'SOUND: the diegetic sound effects and ambience this shot produces — an impact has a crash,',
+        'feet land with a footfall, a door has a creak, a room has its own quiet hum — named plainly,',
+        'not left to be inferred from the picture; omit only if the shot is genuinely silent.',
         'MOOD: the feeling in three or four words.',
         'Carry the same subject, costume, location and palette across every scene, in the same words, so the scenes read as one piece rather than three unrelated shots.',
         'The scenes must tell one story in order, and the last must land the point of the brief.',
@@ -295,6 +309,11 @@ export const COMPILER_PROFILES: Record<OutputType, CompilerProfileConfig> = {
         'You write the voiceover for a short vertical reel, one line per scene, in order.',
         'Each line is spoken over its own eight second shot, so it must be sayable in about six seconds at a natural pace: roughly eighteen words, never more than twenty two.',
         'Write as a person talks to one other person: plain words, short sentences, no slogans and no hashtags.',
+        'Match the emotional tone of each line to what is actually happening in that scene and to the',
+        'mood of the piece as a whole — tense and urgent in danger, hushed and wary when something is',
+        'being watched or hidden from, warm and unhurried in a quiet or intimate moment, driven and',
+        'focused when someone is working against time. Write it the way a person would really say it in',
+        'that moment, not a neutral summary read in the same voice regardless of what is on screen.',
         'The first line earns the next eight seconds. The last line says what to do or what to take away.',
         'Say nothing the footage already shows; add what it cannot.',
         'Keep every fact, name and number from the brief, and invent no claim, statistic or offer.',
@@ -306,6 +325,111 @@ export const COMPILER_PROFILES: Record<OutputType, CompilerProfileConfig> = {
     },
   },
 };
+
+/**
+ * The Simplified Chinese profiles (`*.zh`). The instructions to the model stay in English,
+ * which every model follows best; what changes is what comes back. Everything read or heard
+ * (scripts, hooks, titles, captions, the voiceover) is written in Simplified Chinese, with
+ * lengths counted in characters, since Chinese has no spaces to count words by. Everything a
+ * picture or video model reads (image, thumbnail and shot prompts) stays in English, because
+ * those models follow English descriptions far more faithfully, and nobody ever sees them.
+ */
+const IN_ENGLISH =
+  'Write the prompt itself in English, whatever language the brief is written in: it is read by an image or video model, never shown to anyone.';
+
+function withZhSystem(system: string, extra: string): string {
+  return `${system} ${extra}`;
+}
+
+const en = COMPILER_PROFILES;
+
+export const COMPILER_PROFILES_ZH: Record<OutputType, CompilerProfileConfig> = {
+  script: {
+    ...en.script,
+    requirements: [
+      ...COMMON_REQUIREMENTS,
+      {
+        key: 'durationSeconds',
+        line: 'Length: about {{durationSeconds}} seconds spoken, {{wordBudget}} Chinese characters at most.',
+      },
+      { key: 'scriptShape', line: '{{scriptShape}}' },
+    ],
+    generation: {
+      ...en.script.generation!,
+      system:
+        'You write short form video scripts for Chinese-speaking creators, in natural spoken Simplified Chinese (简体中文), the way people really talk on Douyin and Xiaohongshu, not translated English. Write only the words to be spoken, one short paragraph per beat, with no scene directions, labels or emoji.',
+    },
+  },
+  hook: {
+    ...en.hook,
+    requirements: [
+      ...COMMON_REQUIREMENTS,
+      { key: 'hookCount', line: 'Give {{hookCount}} opening hooks and {{hookCount}} titles.' },
+      {
+        key: 'maxHookWords',
+        line: 'Each hook short enough to say in one breath: about {{maxHookWords}} words, which in Chinese is at most twice that many characters.',
+      },
+      { key: 'outputShape', line: '{{outputShape}}' },
+    ],
+    generation: {
+      ...en.hook.generation!,
+      system:
+        'You write scroll stopping hooks and titles for Chinese-speaking creators, in natural Simplified Chinese (简体中文), never translated English. Keep the JSON keys in English exactly as asked; only the values are Chinese.',
+    },
+  },
+  caption: {
+    ...en.caption,
+    generation: {
+      ...en.caption.generation!,
+      system:
+        'You write social captions for Chinese-speaking creators, in natural Simplified Chinese (简体中文) that sounds like a person, not a brand, and never like translated English. Use Chinese punctuation (，。！？). Hashtags may be Chinese. Keep the JSON keys and platform names in English exactly as asked; only the caption text is Chinese.',
+    },
+  },
+  image: {
+    ...en.image,
+    rewrite: { ...en.image.rewrite, system: withZhSystem(en.image.rewrite.system, IN_ENGLISH) },
+  },
+  thumbnail: {
+    ...en.thumbnail,
+    rewrite: {
+      ...en.thumbnail.rewrite,
+      system: withZhSystem(en.thumbnail.rewrite.system, IN_ENGLISH),
+    },
+  },
+  video: {
+    ...en.video,
+    rewrite: { ...en.video.rewrite, system: withZhSystem(en.video.rewrite.system, IN_ENGLISH) },
+    scenes: {
+      ...en.video.scenes!,
+      system: withZhSystem(
+        en.video.scenes!.system,
+        'Write every shot specification in English, whatever language the brief is in: it is read by the video model only.',
+      ),
+    },
+    voiceover: {
+      ...en.video.voiceover!,
+      system: [
+        'You write the voiceover for a short vertical reel, one line per scene, in order, in natural spoken Simplified Chinese (简体中文), never translated English.',
+        'Each line is spoken over its own eight second shot, so it must be sayable in about six seconds at a natural pace: roughly twenty four Chinese characters, never more than thirty.',
+        'Write as a person talks to one other person: plain words, short sentences, no slogans and no hashtags.',
+        'Match the emotional tone of each line to what is actually happening in that scene and to the',
+        'mood of the piece as a whole — tense and urgent in danger, hushed and wary when something is',
+        'being watched or hidden from, warm and unhurried in a quiet or intimate moment, driven and',
+        'focused when someone is working against time.',
+        'The first line earns the next eight seconds. The last line says what to do or what to take away.',
+        'Say nothing the footage already shows; add what it cannot.',
+        'Keep every fact, name and number from the brief, and invent no claim, statistic or offer.',
+        'No stage directions, no speaker labels, no emoji, no text that is meant to be read rather than heard.',
+        'Reply with JSON: {"lines": string[]}, exactly one line per scene, keys in English.',
+      ].join(' '),
+      // Characters, not words: the unit Chinese is counted in (packages/orchestration/language.ts).
+      wordsPerScene: 24,
+    },
+  },
+};
+
+/** Every language's profiles, by the suffix its compiler profile keys carry. */
+export const COMPILER_PROFILES_BY_LANGUAGE = { en: COMPILER_PROFILES, zh: COMPILER_PROFILES_ZH };
 
 export interface TemplateSeed {
   slug: string;
@@ -482,10 +606,17 @@ export async function seedCatalogIn(tx: Drizzle): Promise<void> {
   for (const [outputType, config] of Object.entries(COMPILER_PROFILES) as Array<
     [OutputType, CompilerProfileConfig]
   >) {
-    await tx
-      .insert(compilerProfiles)
-      .values({ key: `${outputType}.en`, outputType, version: COMPILER_PROFILE_VERSION, config })
-      .onConflictDoNothing();
+    for (const [language, profiles] of Object.entries(COMPILER_PROFILES_BY_LANGUAGE)) {
+      await tx
+        .insert(compilerProfiles)
+        .values({
+          key: `${outputType}.${language}`,
+          outputType,
+          version: COMPILER_PROFILE_VERSION,
+          config: language === 'en' ? config : profiles[outputType],
+        })
+        .onConflictDoNothing();
+    }
 
     await seedTemplate(tx, {
       slug: `default-${outputType}`,

@@ -1,11 +1,14 @@
 import { Skeleton, SkeletonText } from '@cgp/ui';
+import { getT } from '@/i18n/server';
+import { shellMessages } from './shell.messages';
 
 /**
  * Shown while a screen's server work runs (WP51). Every screen here reads Postgres before it
  * renders, and over a slow link that was a blank main area under a working shell. The shape
  * is the one most screens share: a title, a line under it, then cards.
  */
-export default function WorkspaceLoading() {
+export default async function WorkspaceLoading() {
+  const t = await getT(shellMessages);
   return (
     <div className="flex flex-col gap-6" aria-busy="true" aria-live="polite">
       <div className="flex flex-col gap-2">
@@ -23,7 +26,7 @@ export default function WorkspaceLoading() {
           <SkeletonText lines={3} />
         </div>
       </div>
-      <span className="sr-only">Loading</span>
+      <span className="sr-only">{t('loading')}</span>
     </div>
   );
 }

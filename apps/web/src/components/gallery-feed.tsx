@@ -1,5 +1,8 @@
 'use client';
 
+import { useT } from '@/i18n/client';
+import { galleryFeedMessages } from './gallery-feed.messages';
+
 interface InspirationCard {
   id: string;
   kind: 'image' | 'video';
@@ -308,6 +311,7 @@ export function GalleryFeed({
   onOpen: (jobId: string) => void;
   onUsePrompt?: (prompt: string) => void;
 }) {
+  const t = useT(galleryFeedMessages);
   // Inspiration only, on request — this grid shows the curated cards for ideas to riff on,
   // not the workspace's own past generations (those live in the Recent strip and in Assets).
   const allCards = INSPIRATION_CARDS.map((insp) => ({
@@ -354,7 +358,7 @@ export function GalleryFeed({
                         e.stopPropagation();
                         void navigator.clipboard?.writeText(card.intentText);
                       }}
-                      title="Copy prompt"
+                      title={t('copyPrompt')}
                       className="size-5.5 rounded bg-black/60 hover:bg-black/90 backdrop-blur-md flex items-center justify-center text-white/80 hover:text-white transition-colors border border-white/10"
                     >
                       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -368,7 +372,7 @@ export function GalleryFeed({
                         e.stopPropagation();
                         if (onUsePrompt) onUsePrompt(card.intentText);
                       }}
-                      title="Use prompt"
+                      title={t('usePrompt')}
                       className="size-5.5 rounded bg-black/60 hover:bg-black/90 backdrop-blur-md flex items-center justify-center text-white/80 hover:text-white transition-colors border border-white/10"
                     >
                       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -381,7 +385,7 @@ export function GalleryFeed({
                       onClick={(e) => {
                         e.stopPropagation();
                       }}
-                      title="Save / Bookmark"
+                      title={t('save')}
                       className="size-5.5 rounded bg-black/60 hover:bg-black/90 backdrop-blur-md flex items-center justify-center text-white/80 hover:text-white transition-colors border border-white/10"
                     >
                       <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
@@ -397,10 +401,10 @@ export function GalleryFeed({
                     </p>
                     <div className="flex items-center gap-1">
                       <span className="px-1.5 py-0.5 rounded bg-black/70 border border-white/10 backdrop-blur-md text-[8.5px] font-normal uppercase tracking-wider text-white/80">
-                        {card.kind}
+                        {t(card.kind === 'video' ? 'kind_video' : 'kind_image')}
                       </span>
                       <span className="px-2 py-0.5 rounded bg-white/20 hover:bg-white/30 backdrop-blur-md text-[9px] font-normal text-white transition-colors">
-                        Use prompt
+                        {t('usePrompt')}
                       </span>
                     </div>
                   </div>

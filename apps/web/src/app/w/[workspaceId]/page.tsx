@@ -7,15 +7,33 @@ import { Screen } from '@/components/screen';
 import { artStyle } from '@/lib/art';
 import { STUDIO_KINDS } from '@/lib/studio-kinds';
 import { listArt } from '@/server/art';
+import { LANGUAGE_TAG } from '@/i18n/config';
+import type { Translate } from '@/i18n/define';
+import { getLocale, getT } from '@/i18n/server';
 import { getDb } from '@/server/runtime';
 import { requireWorkspace } from '@/server/session';
+import { homeMessages } from './home.messages';
+
+type HomeT = Translate<(typeof homeMessages)['en']>;
 
 const NAMES: Record<TargetPlatform, string> = { instagram: 'Instagram', linkedin: 'LinkedIn' };
 
 /** A day in the strip: what is on it, or a way to put something on it. */
-function Day({ day, base, timezone }: { day: HomeDay; base: string; timezone: string }) {
+function Day({
+  day,
+  base,
+  timezone,
+  t,
+  tag,
+}: {
+  day: HomeDay;
+  base: string;
+  timezone: string;
+  t: HomeT;
+  tag: string;
+}) {
   const clock = (iso: string) =>
-    new Date(iso).toLocaleTimeString('en-IN', {
+    new Date(iso).toLocaleTimeString(tag, {
       hour: '2-digit',
       minute: '2-digit',
       timeZone: timezone,
@@ -45,25 +63,25 @@ function Day({ day, base, timezone }: { day: HomeDay; base: string; timezone: st
         )}
         title={
           day.posts.length === 0
-            ? 'Nothing planned. Write something for this day.'
+            ? t('dayEmptyTitle')
             : day.posts
-              .map((post) => `${clock(post.at)} ${post.text || 'No caption'}`)
+              .map((post) => `${clock(post.at)} ${post.text || t('noCaption')}`)
               .join(String.fromCharCode(10))
         }
       >
         <span className={cx('text-xs', day.isToday ? 'text-white/80' : 'text-black/85')}>
-          {day.weekday}
+          {new Date(day.startsAt).toLocaleDateString(tag, { weekday: 'short', timeZone: timezone })}
         </span>
         <span className="text-lg font-semibold font-mono tabular-nums">{day.day}</span>
         {day.posts.length === 0 ? (
           <span
             className={cx('mt-1 text-xs', day.isToday ? 'text-white/70' : 'text-black/80')}
-            aria-label="Nothing planned"
+            aria-label={t('nothingPlanned')}
           >
             +
           </span>
         ) : (
-          <span className="mt-1 flex gap-0.5" aria-label={`${day.posts.length} scheduled`}>
+          <span className="mt-1 flex gap-0.5" aria-label={t('dayScheduled', { n: day.posts.length })}>
             {day.posts.slice(0, 3).map((post) => (
               <span
                 key={post.id}
@@ -77,7 +95,10 @@ function Day({ day, base, timezone }: { day: HomeDay; base: string; timezone: st
   );
 }
 
-export const metadata = { title: 'Home' };
+export async function generateMetadata() {
+  const t = await getT(homeMessages);
+  return { title: t('metaTitle') };
+}
 
 export default async function HomePage({ params }: { params: Promise<{ workspaceId: string }> }) {
   const { workspaceId } = await params;
@@ -85,13 +106,15 @@ export default async function HomePage({ params }: { params: Promise<{ workspace
   const base = `/w/${workspace.id}`;
   const db = getDb();
   const art = listArt();
+  const t = await getT(homeMessages);
+  const tag = LANGUAGE_TAG[await getLocale()];
   const [digest, setup] = await Promise.all([
     homeDigest(db, workspaceId, workspace.timezone),
     firstRun(db, workspaceId),
   ]);
 
   return (
-    <Screen title="Home" description="What needs attention in the next seven days.">
+    <Screen title={t('title')} description={t('description')}>
       {/* Four steps rather than one banner (WP48): the profile was the only one Home ever
           mentioned, so a workspace could sit with no channel connected and nothing saying
           that was why nothing published. */}
@@ -105,14 +128,14 @@ export default async function HomePage({ params }: { params: Promise<{ workspace
           none — so Home gained nothing make-believe to get this. */}
       <section aria-labelledby="studio-kinds-heading" className="flex flex-col gap-3">
         <h2 id="studio-kinds-heading" className="text-title font-display font-semibold text-ink">
-          What&apos;s on your mind today?
+          {t('kindsHeading')}
         </h2>
         <ol className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {STUDIO_KINDS.map((k, i) => (
             <li key={k.key}>
               <Link
                 href={`${base}/studio?kind=${k.key}`}
-                title={k.hint}
+                title={t(`kind_${k.key}_hint` as 'kind_script_hint')}
                 style={artStyle(i, art)}
                 className="group relative flex aspect-[3/4] flex-col justify-end overflow-hidden rounded-2xl border border-line/80 p-3 ring-1 ring-transparent transition-colors duration-base ease-standard hover:border-accent/60 hover:ring-accent/30"
               >
@@ -123,9 +146,11 @@ export default async function HomePage({ params }: { params: Promise<{ workspace
                 />
                 <span className="relative flex items-center gap-1.5 text-body font-medium text-white">
                   <k.Icon width={16} height={16} aria-hidden />
-                  {k.label}
+                  {t(`kind_${k.key}_label` as 'kind_script_label')}
                 </span>
-                <span className="relative text-caption leading-4 text-white/75">{k.hint}</span>
+                <span className="relative text-caption leading-4 text-white/75">
+                  {t(`kind_${k.key}_hint` as 'kind_script_hint')}
+                </span>
                 {/* The arrow the reference uses on hover — colour only, no movement, no
                     scale: both are ruled out for hover states (docs/ui-overhaul.md §8). */}
                 <ArrowUpRightIcon
@@ -146,21 +171,21 @@ export default async function HomePage({ params }: { params: Promise<{ workspace
             on generated-CSS order (alphabetical: "raised" sorts after "floating" and wins)
             rather than on the order the classes are written in. */}
         <Card className="!shadow-floating ring-1 ring-accent/10">
-          <CardHeader title="Balance" note="Credits and video seconds are counted separately." />
+          <CardHeader title={t('balance')} note={t('balanceNote')} />
           <CardBody className="flex flex-col gap-4">
             <p className="text-4xl font-semibold tracking-tight font-mono tabular-nums text-ink">
-              {workspace.creditBalance.toLocaleString('en-IN')}
-              <span className="ml-2 text-base font-normal text-muted">credits</span>
+              {workspace.creditBalance.toLocaleString(tag)}
+              <span className="ml-2 text-base font-normal text-muted">{t('creditsUnit')}</span>
             </p>
             <div className="grid grid-cols-2 gap-3">
               <Tile
-                label="Credits"
-                value={workspace.creditBalance.toLocaleString('en-IN')}
+                label={t('credits')}
+                value={workspace.creditBalance.toLocaleString(tag)}
                 accent="bg-accent"
               />
               <Tile
-                label="Video seconds"
-                value={String(workspace.videoSecondsBalance)}
+                label={t('videoSeconds')}
+                value={workspace.videoSecondsBalance.toLocaleString(tag)}
                 accent="bg-hot"
               />
             </div>
@@ -177,21 +202,25 @@ export default async function HomePage({ params }: { params: Promise<{ workspace
 
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="text-sm font-medium text-cyan-300/80">Next seven days</h2>
+              <h2 className="text-sm font-medium text-cyan-300/80">{t('nextSevenDays')}</h2>
               <p className="mt-1 text-3xl font-semibold tracking-tight text-white drop-shadow-[0_0_8px_rgba(34,211,238,0.5)]">
                 {digest.scheduled === 0
-                  ? 'Nothing scheduled'
-                  : `${digest.scheduled} post${digest.scheduled === 1 ? '' : 's'} scheduled`}
+                  ? t('nothingScheduled')
+                  : digest.scheduled === 1
+                    ? t('postsScheduledOne')
+                    : t('postsScheduled', { n: digest.scheduled })}
               </p>
               <p className="mt-1 max-w-md text-sm text-cyan-100/70">
                 {digest.emptyDays === 0
-                  ? 'Every day this week has something on it.'
-                  : `${digest.emptyDays} day${digest.emptyDays === 1 ? ' has' : 's have'} nothing on them. Pick one to fill it.`}
+                  ? t('everyDayFilled')
+                  : digest.emptyDays === 1
+                    ? t('emptyDaysOne')
+                    : t('emptyDays', { n: digest.emptyDays })}
               </p>
             </div>
             <Link
               href={`${base}/calendar`}
-              aria-label="Open calendar"
+              aria-label={t('openCalendar')}
               className="grid size-11 shrink-0 place-items-center rounded-full bg-cyan-400/10 border border-cyan-400/30 text-cyan-300 transition duration-base ease-standard hover:bg-cyan-400/30 hover:text-white hover:shadow-[0_0_10px_rgba(34,211,238,0.5)]"
             >
               <ArrowUpRightIcon className="size-5" />
@@ -199,7 +228,14 @@ export default async function HomePage({ params }: { params: Promise<{ workspace
           </div>
           <ol className="mt-6 grid grid-cols-7 gap-1 sm:gap-2">
             {digest.days.map((day) => (
-              <Day key={day.startsAt} day={day} base={base} timezone={workspace.timezone} />
+              <Day
+                key={day.startsAt}
+                day={day}
+                base={base}
+                timezone={workspace.timezone}
+                t={t}
+                tag={tag}
+              />
             ))}
           </ol>
         </section>
@@ -208,13 +244,13 @@ export default async function HomePage({ params }: { params: Promise<{ workspace
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader
-            title="Account health"
+            title={t('accountHealth')}
             action={
               <Link
                 href={`${base}/accounts`}
                 className="tap-target text-xs text-muted hover:text-ink"
               >
-                Manage
+                {t('manage')}
               </Link>
             }
           />
@@ -232,9 +268,9 @@ export default async function HomePage({ params }: { params: Promise<{ workspace
                         ? account.expiresInDays === null
                           ? account.displayName
                           : account.expiresInDays < 0
-                            ? `${account.displayName} · token expired`
-                            : `${account.displayName} · ${account.expiresInDays} days left`
-                        : 'Connect it before scheduling to it'}
+                            ? t('tokenExpired', { name: account.displayName ?? '' })
+                            : t('daysLeft', { name: account.displayName ?? '', n: account.expiresInDays })
+                        : t('connectFirst')}
                     </span>
                   </span>
                   {/* A state that needs doing something about is a link to the place it is
@@ -242,11 +278,11 @@ export default async function HomePage({ params }: { params: Promise<{ workspace
                   {!account.connected || account.needsAttention ? (
                     <Link href={`${base}/accounts`}>
                       <Badge tone={account.connected ? 'bad' : 'neutral'}>
-                        {account.connected ? 'Needs attention' : 'Not connected'}
+                        {account.connected ? t('needsAttention') : t('notConnected')}
                       </Badge>
                     </Link>
                   ) : (
-                    <Badge tone="good">Connected</Badge>
+                    <Badge tone="good">{t('connected')}</Badge>
                   )}
                 </li>
               ))}
@@ -255,10 +291,10 @@ export default async function HomePage({ params }: { params: Promise<{ workspace
         </Card>
 
         <Card>
-          <CardHeader title="Workspace" />
+          <CardHeader title={t('workspace')} />
           <CardBody className="grid grid-cols-2 gap-3">
-            <Tile label="Name" value={workspace.name} />
-            <Tile label="Timezone" value={workspace.timezone} />
+            <Tile label={t('name')} value={workspace.name} />
+            <Tile label={t('timezone')} value={workspace.timezone} />
           </CardBody>
         </Card>
       </div>

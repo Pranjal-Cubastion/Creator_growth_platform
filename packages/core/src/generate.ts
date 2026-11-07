@@ -37,12 +37,13 @@ interface CommonInput {
   templateId?: string;
   targetPlatform: TargetPlatform | null;
   refine: boolean;
+  skipWorkspaceContext: boolean;
 }
 
 function splitInput(input: unknown) {
-  const { intentText, templateId, targetPlatform, refine, ...params } = input as CommonInput &
-    Record<string, unknown>;
-  return { intentText, templateId, targetPlatform, refine, params };
+  const { intentText, templateId, targetPlatform, refine, skipWorkspaceContext, ...params } =
+    input as CommonInput & Record<string, unknown>;
+  return { intentText, templateId, targetPlatform, refine, skipWorkspaceContext, params };
 }
 
 export type CompileGenerationResult =
@@ -75,7 +76,8 @@ async function compileFor(
   generator: RegisteredGenerator,
   input: unknown,
 ) {
-  const { intentText, templateId, targetPlatform, refine, params } = splitInput(input);
+  const { intentText, templateId, targetPlatform, refine, skipWorkspaceContext, params } =
+    splitInput(input);
   return compile(deps, {
     workspaceId,
     outputType: generator.outputType,
@@ -83,6 +85,7 @@ async function compileFor(
     templateId,
     targetPlatform,
     refine,
+    skipWorkspaceContext,
     params,
   });
 }

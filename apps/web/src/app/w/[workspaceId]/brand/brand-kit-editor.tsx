@@ -5,7 +5,10 @@ import { Button, cx } from '@cgp/ui';
 import { Noto_Sans_Devanagari } from 'next/font/google';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type ReactNode } from 'react';
+import { issueText, profileIssueMessages } from '@/components/profile-fields.messages';
+import { useT } from '@/i18n/client';
 import { saveBrandKitAction } from './brand-kit-actions';
+import { brandKitEditorMessages } from './brand-kit-editor.messages';
 
 // Poppins is the app font already; the other renderer font is loaded here for its preview.
 const devanagari = Noto_Sans_Devanagari({ subsets: ['latin', 'devanagari'], weight: ['600'] });
@@ -49,6 +52,8 @@ export function BrandKitEditor({
   fonts: readonly BrandKitInput['typography'][];
 }) {
   const router = useRouter();
+  const t = useT(brandKitEditorMessages);
+  const tIssue = useT(profileIssueMessages);
   const [kit, setKit] = useState(current);
   const [drafts, setDrafts] = useState(current.colors);
   const [uploading, setUploading] = useState(false);
@@ -85,7 +90,9 @@ export function BrandKitEditor({
         { issues?: Array<{ message: string }>; code?: string } | undefined;
       return setMessage({
         tone: 'bad',
-        text: error?.issues?.[0]?.message ?? 'The logo could not be uploaded.',
+        text: error?.issues?.[0]?.message
+          ? issueText(tIssue, error.issues[0].message)
+          : t('uploadFailed'),
       });
     }
     setKit((k) => ({ ...k, logoUrl }));
@@ -95,18 +102,18 @@ export function BrandKitEditor({
     setSaving(true);
     const result = await saveBrandKitAction(workspaceId, next).catch(() => null);
     setSaving(false);
-    if (!result) return setMessage({ tone: 'bad', text: 'Could not save. Try again.' });
+    if (!result) return setMessage({ tone: 'bad', text: t('saveFailed') });
     if (!result.ok) {
-      return setMessage({ tone: 'bad', text: result.issues.map((i) => i.message).join('. ') });
+      return setMessage({ tone: 'bad', text: result.issues.map((i) => issueText(tIssue, i.message)).join(t('issueJoin')) });
     }
-    if (!result.changed) return setMessage({ tone: 'good', text: 'Nothing changed.' });
+    if (!result.changed) return setMessage({ tone: 'good', text: t('nothingChanged') });
     router.replace(`/w/${workspaceId}/brand?kit=${result.version}`, { scroll: false });
   }
 
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="flex flex-col">
-        <Section title="Logo" hint="PNG or JPEG, up to 2 MB. Transparent PNG works best.">
+        <Section title={t('logo')} hint={t('logoHint')}>
           <div className="flex items-center gap-4">
             <div
               className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl border border-line"
@@ -120,9 +127,9 @@ export function BrandKitEditor({
                 // A logo from our bucket: next/image would need the host configured, and a
                 // 512px PNG gains nothing from optimisation.
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={kit.logoUrl} alt="Logo" className="max-h-16 max-w-16 object-contain" />
+                <img src={kit.logoUrl} alt={t('logoAlt')} className="max-h-16 max-w-16 object-contain" />
               ) : (
-                <span className="text-xs text-muted">No logo</span>
+                <span className="text-xs text-muted">{t('noLogo')}</span>
               )}
             </div>
             <div className="flex flex-wrap gap-2">
@@ -138,11 +145,11 @@ export function BrandKitEditor({
                 htmlFor="brand-logo"
                 className="inline-flex h-10 cursor-pointer items-center rounded-xl border border-line bg-raised px-4 text-sm text-ink transition hover:border-faint"
               >
-                {uploading ? 'Uploading…' : kit.logoUrl ? 'Replace' : 'Upload logo'}
+                {uploading ? t('uploading') : kit.logoUrl ? t('replace') : t('uploadLogo')}
               </label>
               {kit.logoUrl ? (
                 <Button variant="quiet" onClick={() => setKit((k) => ({ ...k, logoUrl: null }))}>
-                  Remove
+                  {t('remove')}
                 </Button>
               ) : null}
             </div>
@@ -150,8 +157,8 @@ export function BrandKitEditor({
         </Section>
 
         <Section
-          title="Colours"
-          hint="Up to three. The first one fills the bars on Instagram copies."
+          title={t('colours')}
+          hint={t('coloursHint')}
         >
           <div className="flex flex-col gap-3">
             {drafts.map((color, i) => (
@@ -160,13 +167,13 @@ export function BrandKitEditor({
                   type="color"
                   value={HEX.test(color) ? color : '#000000'}
                   onChange={(event) => setColor(i, event.target.value.toUpperCase())}
-                  aria-label={`Colour ${i + 1}`}
+                  aria-label={t('colourN', { n: i + 1 })}
                   className="h-11 w-12 cursor-pointer rounded-lg border border-line bg-raised p-1"
                 />
                 <input
                   value={color}
                   onChange={(event) => setColor(i, event.target.value.trim())}
-                  aria-label={`Colour ${i + 1} as hex`}
+                  aria-label={t('colourNHex', { n: i + 1 })}
                   maxLength={7}
                   className={cx(
                     'h-11 w-32 rounded-lg border bg-raised px-3 font-mono text-sm uppercase text-ink outline-none',
@@ -174,7 +181,7 @@ export function BrandKitEditor({
                   )}
                 />
                 <span className="text-xs text-muted">
-                  {i === 0 ? 'Primary' : `Colour ${i + 1}`}
+                  {i === 0 ? t('primary') : t('colourN', { n: i + 1 })}
                 </span>
                 {drafts.length > 1 ? (
                   <button
@@ -182,19 +189,19 @@ export function BrandKitEditor({
                     onClick={() => setDrafts((list) => list.filter((_, j) => j !== i))}
                     className="tap-target ml-auto cursor-pointer text-xs text-muted hover:text-bad"
                   >
-                    Remove
+                    {t('remove')}
                   </button>
                 ) : null}
               </div>
             ))}
             {drafts.length < 3 ? (
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs text-muted">Add:</span>
+                <span className="text-xs text-muted">{t('add')}</span>
                 {SUGGESTED.filter((c) => !colors.includes(c)).map((c) => (
                   <button
                     key={c}
                     type="button"
-                    aria-label={`Add ${c}`}
+                    aria-label={t('addColour', { colour: c })}
                     onClick={() => setDrafts((list) => [...list, c])}
                     className="size-7 rounded-full border border-line transition hover:scale-110"
                     style={{ backgroundColor: c }}
@@ -205,7 +212,7 @@ export function BrandKitEditor({
           </div>
         </Section>
 
-        <Section title="Typography" hint="Fonts the renderer has, so text on images matches.">
+        <Section title={t('typography')} hint={t('typographyHint')}>
           <div className="flex flex-wrap gap-2">
             {fonts.map((font) => (
               <button
@@ -229,13 +236,13 @@ export function BrandKitEditor({
           </div>
         </Section>
 
-        <Section title="Tagline" hint="Sets the voice in briefs; it is not pasted into posts.">
+        <Section title={t('tagline')} hint={t('taglineHint')}>
           <input
             value={kit.tagline}
             onChange={(event) => setKit((k) => ({ ...k, tagline: event.target.value }))}
-            aria-label="Tagline"
+            aria-label={t('tagline')}
             maxLength={80}
-            placeholder="e.g. Made in small batches"
+            placeholder={t('taglinePlaceholder')}
             className="h-11 w-full rounded-xl border border-line bg-raised px-4 text-sm text-ink outline-none transition placeholder:text-faint focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
           />
         </Section>
@@ -253,7 +260,7 @@ export function BrandKitEditor({
               <img src={kit.logoUrl} alt="" className="size-10 rounded-lg object-contain" />
             ) : null}
             <p className={cx('text-xl font-semibold leading-tight', FONT_CLASS[kit.typography])}>
-              {kit.tagline || 'Your tagline here'}
+              {kit.tagline || t('taglinePreview')}
             </p>
           </div>
           <div className="flex h-3">
@@ -268,7 +275,11 @@ export function BrandKitEditor({
             disabled={!dirty || invalid || saving}
             className="w-full"
           >
-            {saving ? 'Saving…' : dirty ? `Save as version ${version + 1}` : 'No changes'}
+            {saving
+              ? t('saving')
+              : dirty
+                ? t('saveAsVersion', { version: version + 1 })
+                : t('noChanges')}
           </Button>
           {dirty ? (
             <Button
@@ -279,11 +290,11 @@ export function BrandKitEditor({
               }}
               className="w-full"
             >
-              Discard changes
+              {t('discard')}
             </Button>
           ) : null}
           {invalid ? (
-            <p className="text-sm text-bad">Colours are six digit hex, like #1F2937.</p>
+            <p className="text-sm text-bad">{t('hexInvalid')}</p>
           ) : null}
           {message ? (
             <p className={cx('text-sm', message.tone === 'good' ? 'text-good' : 'text-bad')}>

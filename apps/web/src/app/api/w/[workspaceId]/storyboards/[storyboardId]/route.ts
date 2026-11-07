@@ -1,4 +1,10 @@
-import { deleteStoryboard, findStoryboard, renameStoryboard, setBoardAssembled } from '@cgp/db';
+import {
+  deleteStoryboard,
+  findStoryboard,
+  renameStoryboard,
+  setBoardAssembled,
+  setBoardScript,
+} from '@cgp/db';
 import { apiError, apiWorkspace, jsonBody } from '@/server/api';
 import { withRequestContext } from '@/server/request-context';
 import { getDb } from '@/server/runtime';
@@ -20,7 +26,7 @@ export const PATCH = withRequestContext(async (request: Request, { params }: Con
   if (!access.ok) return access.response;
 
   const body = (await jsonBody(request)) as
-    | { name?: string; finalOutputId?: string; finalVideoUrl?: string }
+    | { name?: string; baseScript?: string; finalOutputId?: string; finalVideoUrl?: string }
     | undefined;
 
   if (body?.finalOutputId && body.finalVideoUrl) {
@@ -28,6 +34,11 @@ export const PATCH = withRequestContext(async (request: Request, { params }: Con
       outputId: body.finalOutputId,
       finalVideoUrl: body.finalVideoUrl,
     });
+    return Response.json({ ok: true });
+  }
+
+  if (body && 'baseScript' in body) {
+    await setBoardScript(getDb(), workspaceId, storyboardId, body.baseScript ?? '');
     return Response.json({ ok: true });
   }
 

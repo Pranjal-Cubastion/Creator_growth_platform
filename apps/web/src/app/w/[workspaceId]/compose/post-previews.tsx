@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, type ReactNode, type SVGProps } from 'react';
+import { useT } from '@/i18n/client';
+import { postPreviewsMessages } from './post-previews.messages';
 
 // Feed previews in each platform's dark theme, so the post is judged as people will see it.
 // They are approximations of the layouts, not copies of either product: no logos, simple icons.
@@ -118,6 +120,7 @@ export function InstagramPost({
   barColour: string;
   frame?: 'portrait' | 'square';
 }) {
+  const t = useT(postPreviewsMessages);
   const [open, setOpen] = useState(false);
   const { shown, truncated } = truncate(text, 2, 125);
   const handle = username.replace(/^@/, '');
@@ -147,7 +150,7 @@ export function InstagramPost({
           <img src={image} alt="" className="h-full w-full object-contain" />
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-white/60">
-            Instagram posts need an image
+            {t('instagramNeedsImage')}
           </div>
         )}
       </div>
@@ -170,13 +173,13 @@ export function InstagramPost({
               <>
                 {'… '}
                 <button type="button" onClick={() => setOpen(true)} className="text-[#a8a8a8]">
-                  more
+                  {t('more')}
                 </button>
               </>
             ) : null}
           </p>
         ) : null}
-        <p className="mt-1.5 text-[11px] uppercase tracking-wide text-[#a8a8a8]">Just now</p>
+        <p className="mt-1.5 text-[11px] uppercase tracking-wide text-[#a8a8a8]">{t('justNow')}</p>
       </div>
     </article>
   );
@@ -191,13 +194,14 @@ export function LinkedInPost({
   text: string;
   image: string | null;
 }) {
+  const t = useT(postPreviewsMessages);
   const [open, setOpen] = useState(false);
   const { shown, truncated } = truncate(text, 3, 210);
   const actions = [
-    { label: 'Like', icon: <ThumbUp /> },
-    { label: 'Comment', icon: <Bubble /> },
-    { label: 'Repost', icon: <Repost /> },
-    { label: 'Send', icon: <Plane /> },
+    { label: t('like'), icon: <ThumbUp /> },
+    { label: t('comment'), icon: <Bubble /> },
+    { label: t('repost'), icon: <Repost /> },
+    { label: t('send'), icon: <Plane /> },
   ];
 
   return (
@@ -206,9 +210,9 @@ export function LinkedInPost({
         <Avatar name={name} className="h-12 w-12 text-lg" />
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{name}</p>
-          <p className="truncate text-xs text-white/60">Creator</p>
+          <p className="truncate text-xs text-white/60">{t('creator')}</p>
           <p className="flex items-center gap-1 text-xs text-white/60">
-            Now · <Globe />
+            {t('now')} · <Globe />
           </p>
         </div>
         <span className="text-white/60">
@@ -227,7 +231,7 @@ export function LinkedInPost({
                 onClick={() => setOpen(true)}
                 className="ml-1 text-white/60 hover:text-[#71b7fb] hover:underline"
               >
-                see more
+                {t('seeMore')}
               </button>
             </>
           ) : null}
@@ -249,7 +253,7 @@ export function LinkedInPost({
               <path d="M7 10v10M7 10l4-6.5c1.3 0 2.2 1 2 2.3L12.5 9H19" />
             </Icon>
           </span>
-          Be the first to react
+          {t('firstToReact')}
         </span>
       </div>
       <div className="grid grid-cols-4 px-2 py-1">

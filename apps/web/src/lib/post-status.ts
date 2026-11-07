@@ -1,5 +1,6 @@
 import type { PostTargetStatus } from '@cgp/contracts';
 import type { BadgeTone } from '@cgp/ui';
+import { defineMessages } from '@/i18n/define';
 
 /**
  * How a post target reads to a person, in one place, so the composer and the calendar never
@@ -22,28 +23,45 @@ export const NEEDS_YOU: ReadonlySet<PostTargetStatus> = new Set([
   'failed',
 ]);
 
-export const STATUS_TEXT: Record<PostTargetStatus, string> = {
-  pending: 'Waiting',
-  claimed: 'Publishing',
-  published: 'Published',
-  retry_scheduled: 'Trying again shortly',
-  quota_wait: 'Platform limit reached, waiting',
-  reauth_required: 'Reconnect the account',
-  failed: 'Failed',
-  needs_verification: 'Check the account',
-};
-
-/** The same thing in the space a calendar card has. */
-export const STATUS_SHORT: Record<PostTargetStatus, string> = {
-  pending: 'Scheduled',
-  claimed: 'Posting',
-  published: 'Published',
-  retry_scheduled: 'Retrying',
-  quota_wait: 'Limited',
-  reauth_required: 'Reconnect',
-  failed: 'Failed',
-  needs_verification: 'Check',
-};
+/** How each status reads, full and short (a calendar card), in both interface languages. */
+export const postStatusMessages = defineMessages(
+  {
+    pending: 'Waiting',
+    claimed: 'Publishing',
+    published: 'Published',
+    retry_scheduled: 'Trying again shortly',
+    quota_wait: 'Platform limit reached, waiting',
+    reauth_required: 'Reconnect the account',
+    failed: 'Failed',
+    needs_verification: 'Check the account',
+    short_pending: 'Scheduled',
+    short_claimed: 'Posting',
+    short_published: 'Published',
+    short_retry_scheduled: 'Retrying',
+    short_quota_wait: 'Limited',
+    short_reauth_required: 'Reconnect',
+    short_failed: 'Failed',
+    short_needs_verification: 'Check',
+  },
+  {
+    pending: '等待中',
+    claimed: '发布中',
+    published: '已发布',
+    retry_scheduled: '稍后重试',
+    quota_wait: '已达平台上限，等待中',
+    reauth_required: '请重新连接账号',
+    failed: '失败',
+    needs_verification: '请检查账号',
+    short_pending: '已排期',
+    short_claimed: '发布中',
+    short_published: '已发布',
+    short_retry_scheduled: '重试中',
+    short_quota_wait: '受限',
+    short_reauth_required: '需重连',
+    short_failed: '失败',
+    short_needs_verification: '需检查',
+  },
+);
 
 /**
  * The badge tone each status wears (WP47). The classes below stayed for the places that style

@@ -1,0 +1,1 @@
+ALTER TABLE "storyboard_scenes" DROP COLUMN "image_url";

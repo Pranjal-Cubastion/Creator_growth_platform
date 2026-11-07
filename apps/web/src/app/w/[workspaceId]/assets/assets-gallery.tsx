@@ -3,6 +3,8 @@
 import type { GalleryOutput } from '@cgp/core';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useT } from '@/i18n/client';
+import { assetsGalleryMessages } from './assets-gallery.messages';
 
 const VISUAL: ReadonlySet<string> = new Set(['image', 'thumbnail', 'thumbnail_set']);
 
@@ -10,6 +12,7 @@ const VISUAL: ReadonlySet<string> = new Set(['image', 'thumbnail', 'thumbnail_se
  *  Studio's canvas, which shows curated inspiration rather than your own history. */
 export function AssetsGallery({ workspaceId }: { workspaceId: string }) {
   const router = useRouter();
+  const t = useT(assetsGalleryMessages);
   const [items, setItems] = useState<GalleryOutput[] | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [done, setDone] = useState(false);
@@ -61,9 +64,9 @@ export function AssetsGallery({ workspaceId }: { workspaceId: string }) {
   if (items.length === 0) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-2 py-12 text-center">
-        <p className="text-sm font-medium text-ink">Nothing generated yet</p>
+        <p className="text-sm font-medium text-ink">{t('emptyTitle')}</p>
         <p className="max-w-xs text-sm text-muted">
-          Everything you make in Studio shows up here, newest first.
+          {t('emptyBody')}
         </p>
       </div>
     );
@@ -110,7 +113,7 @@ export function AssetsGallery({ workspaceId }: { workspaceId: string }) {
           disabled={loadingMore}
           className="tap-target self-center rounded-xl border border-line bg-raised px-4 py-2 text-sm text-muted transition-colors duration-base ease-standard hover:border-faint hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {loadingMore ? 'Loading…' : 'Load more'}
+          {loadingMore ? t('loading') : t('loadMore')}
         </button>
       ) : null}
     </div>

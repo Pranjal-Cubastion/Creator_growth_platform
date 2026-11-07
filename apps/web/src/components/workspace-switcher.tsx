@@ -1,7 +1,11 @@
+'use client';
+
 import type { WorkspaceMembership } from '@cgp/db';
 import { ChevronDownIcon, cx, PlusIcon } from '@cgp/ui';
 import Link from 'next/link';
+import { useT } from '@/i18n/client';
 import { Popover } from './popover';
+import { workspaceSwitcherMessages } from './workspace-switcher.messages';
 
 export function WorkspaceSwitcher({
   current,
@@ -10,9 +14,10 @@ export function WorkspaceSwitcher({
   current: { id: string; name: string };
   workspaces: WorkspaceMembership[];
 }) {
+  const t = useT(workspaceSwitcherMessages);
   return (
     <Popover
-      label="Switch workspace"
+      label={t('switchWorkspace')}
       trigger={
         <span className="flex h-10 max-w-52 items-center gap-2 rounded-full border border-line bg-raised pl-4 pr-3 text-sm font-medium text-ink hover:border-faint">
           <span className="truncate">{current.name}</span>
@@ -20,7 +25,7 @@ export function WorkspaceSwitcher({
         </span>
       }
     >
-      <p className="px-3 pb-1 pt-2 text-xs text-faint">Workspaces</p>
+      <p className="px-3 pb-1 pt-2 text-xs text-faint">{t('workspaces')}</p>
       <ul>
         {workspaces.map((workspace) => (
           <li key={workspace.workspaceId}>
@@ -46,7 +51,7 @@ export function WorkspaceSwitcher({
         className="flex min-h-11 items-center gap-2 rounded-xl px-3 py-2 text-sm text-muted hover:bg-raised hover:text-ink"
       >
         <PlusIcon />
-        New workspace
+        {t('newWorkspace')}
       </Link>
     </Popover>
   );

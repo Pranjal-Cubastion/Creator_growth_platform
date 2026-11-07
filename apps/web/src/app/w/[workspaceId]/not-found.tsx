@@ -1,14 +1,19 @@
 import { Trouble } from '@/components/trouble';
+import { getT } from '@/i18n/server';
+import { shellMessages } from './shell.messages';
 
-export const metadata = { title: 'Not found' };
+export async function generateMetadata() {
+  const t = await getT(shellMessages);
+  return { title: t('notFoundMeta') };
+}
 
 /** A workspace path that leads nowhere: a job, an output or a workspace that is not yours. */
-export default function WorkspaceNotFound() {
+export default async function WorkspaceNotFound() {
+  const t = await getT(shellMessages);
   return (
-    <Trouble title="There is nothing at this address">
+    <Trouble title={t('notFoundTitle')}>
       <p>
-        The link may be old, or it may point to something in a workspace you are not a member of.
-        Nothing has been lost; it is simply not here.
+        {t('notFoundBody')}
       </p>
     </Trouble>
   );

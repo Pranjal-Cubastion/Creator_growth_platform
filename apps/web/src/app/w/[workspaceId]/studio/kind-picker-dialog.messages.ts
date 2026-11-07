@@ -1,0 +1,36 @@
+import { defineMessages } from '@/i18n/define';
+
+export const kindPickerDialogMessages = defineMessages(
+  {
+    title: "What's on your mind today?",
+    description: "Pick what you want to make. You can change your mind once you're in.",
+    label_script: 'Script',
+    hint_script: 'The words to say on camera',
+    label_hook_title_set: 'Hooks & titles',
+    hint_hook_title_set: 'Openers that stop the scroll',
+    label_caption_set: 'Captions',
+    hint_caption_set: 'One caption per platform',
+    label_image: 'Image',
+    hint_image: 'A picture for the post',
+    label_thumbnail_set: 'Thumbnail',
+    hint_thumbnail_set: 'Three to choose between',
+    label_video: 'Video',
+    hint_video: 'Up to three eight second scenes',
+  },
+  {
+    title: '今天想做点什么？',
+    description: '选择你想创作的内容，进入后也可以随时更改。',
+    label_script: '脚本',
+    hint_script: '出镜时要说的话',
+    label_hook_title_set: '开头钩子与标题',
+    hint_hook_title_set: '让人停止划走的开场',
+    label_caption_set: '文案',
+    hint_caption_set: '每个平台一条文案',
+    label_image: '图片',
+    hint_image: '为帖子配一张图',
+    label_thumbnail_set: '缩略图',
+    hint_thumbnail_set: '三张任选其一',
+    label_video: '视频',
+    hint_video: '最多三个 8 秒场景',
+  },
+);

@@ -1,0 +1,1 @@
+ALTER TABLE "storyboard_scenes" ADD COLUMN "last_frame_key" text;

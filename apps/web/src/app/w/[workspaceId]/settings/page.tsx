@@ -1,8 +1,13 @@
 import { Card, CardBody, CardHeader } from '@cgp/ui';
 import { Screen } from '@/components/screen';
+import { getT } from '@/i18n/server';
 import { requireWorkspace } from '@/server/session';
+import { settingsMessages } from './settings.messages';
 
-export const metadata = { title: 'Settings' };
+export async function generateMetadata() {
+  const t = await getT(settingsMessages);
+  return { title: t('metaTitle') };
+}
 
 export default async function SettingsPage({
   params,
@@ -12,17 +17,19 @@ export default async function SettingsPage({
   const { workspaceId } = await params;
   const { workspace, membership, user } = await requireWorkspace(workspaceId);
 
+  const t = await getT(settingsMessages);
+
   const rows = [
-    ['Workspace', workspace.name],
-    ['Timezone', workspace.timezone],
-    ['Your role', membership.role],
-    ['Signed in as', user.email],
+    [t('workspace'), workspace.name],
+    [t('timezone'), workspace.timezone],
+    [t('yourRole'), t(`role_${membership.role}`)],
+    [t('signedInAs'), user.email],
   ];
 
   return (
-    <Screen title="Settings">
+    <Screen title={t('title')}>
       <Card>
-        <CardHeader title="Workspace" />
+        <CardHeader title={t('workspace')} />
         <CardBody>
           <dl className="grid gap-3 sm:grid-cols-2">
             {rows.map(([label, value]) => (

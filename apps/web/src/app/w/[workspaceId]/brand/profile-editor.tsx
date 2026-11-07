@@ -4,9 +4,18 @@ import type { ProfileInput } from '@cgp/core';
 import { Button, cx } from '@cgp/ui';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { BriefPreview, ChoiceField, TagsField, TextField } from '@/components/profile-fields';
+import {
+  BriefPreview,
+  ChoiceField,
+  LanguageField,
+  TagsField,
+  TextField,
+} from '@/components/profile-fields';
+import { issueText, profileIssueMessages } from '@/components/profile-fields.messages';
+import { useT } from '@/i18n/client';
 import { briefLines } from '@/lib/profile-brief';
 import { saveProfileAction } from '../profile-actions';
+import { profileEditorMessages } from './profile-editor.messages';
 
 interface Options {
   contentTypes: readonly string[];
@@ -45,6 +54,8 @@ export function ProfileEditor({
   version: number;
 }) {
   const router = useRouter();
+  const t = useT(profileEditorMessages);
+  const tIssue = useT(profileIssueMessages);
   const [profile, setProfile] = useState(current);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null);
@@ -59,11 +70,11 @@ export function ProfileEditor({
     setSaving(true);
     const result = await saveProfileAction(workspaceId, profile).catch(() => null);
     setSaving(false);
-    if (!result) return setMessage({ tone: 'bad', text: 'Could not save. Try again.' });
+    if (!result) return setMessage({ tone: 'bad', text: t('saveFailed') });
     if (!result.ok) {
-      return setMessage({ tone: 'bad', text: result.issues.map((i) => i.message).join('. ') });
+      return setMessage({ tone: 'bad', text: result.issues.map((i) => issueText(tIssue, i.message)).join(t('issueJoin')) });
     }
-    if (!result.changed) return setMessage({ tone: 'good', text: 'Nothing changed.' });
+    if (!result.changed) return setMessage({ tone: 'good', text: t('nothingChanged') });
     // The page confirms the new version and remounts this form from it.
     router.replace(`/w/${workspaceId}/brand?saved=${result.version}`, { scroll: false });
   }
@@ -71,17 +82,17 @@ export function ProfileEditor({
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="flex flex-col">
-        <Section title="What you make" hint="Formats you post.">
+        <Section title={t('whatYouMake')} hint={t('whatYouMakeHint')}>
           <TagsField
-            label="Content types"
+            label={t('contentTypes')}
             options={options.contentTypes}
             value={profile.contentTypes}
             onChange={(v) => set('contentTypes', v)}
-            placeholder="Add your own"
+            placeholder={t('addYourOwn')}
             max={6}
           />
         </Section>
-        <Section title="Where you post" hint="Each has its own limits and frames.">
+        <Section title={t('whereYouPost')} hint={t('whereYouPostHint')}>
           <div className="flex flex-wrap gap-2">
             {PLATFORMS.map(({ value, label }) => {
               const on = profile.platforms.includes(value);
@@ -111,74 +122,85 @@ export function ProfileEditor({
             })}
           </div>
         </Section>
-        <Section title="Who is posting" hint="One person or a team.">
+        <Section title={t('whoIsPosting')} hint={t('whoIsPostingHint')}>
           <ChoiceField
-            label="Who is posting"
+            label={t('whoIsPosting')}
             options={options.teamShapes}
             value={profile.teamShape}
             onChange={(v) => set('teamShape', v)}
-            placeholder="Or describe it yourself"
+            placeholder={t('describeYourself')}
           />
         </Section>
-        <Section title="Content pillars" hint="Three to five themes. Also hashtag suggestions.">
+        <Section title={t('pillars')} hint={t('pillarsHint')}>
           <TagsField
-            label="Content pillars"
+            label={t('pillars')}
             value={profile.pillars}
             onChange={(v) => set('pillars', v)}
-            placeholder="Add a pillar"
+            placeholder={t('addPillar')}
             max={5}
           />
         </Section>
-        <Section title="90 day goal" hint="What the content is working towards.">
+        <Section title={t('goal')} hint={t('goalHint')}>
           <TextField
-            label="90 day goal"
+            label={t('goal')}
             value={profile.goal90d}
             onChange={(v) => set('goal90d', v)}
-            placeholder="Your goal"
+            placeholder={t('goalPlaceholder')}
             max={200}
           />
         </Section>
-        <Section title="Cadence" hint="Your posting rhythm.">
+        <Section title={t('cadence')} hint={t('cadenceHint')}>
           <ChoiceField
-            label="Cadence"
+            label={t('cadence')}
             options={options.cadences}
             value={profile.cadence}
             onChange={(v) => set('cadence', v)}
-            placeholder="Or your own rhythm"
+            placeholder={t('ownRhythm')}
           />
         </Section>
-        <Section title="Tone" hint="How everything should sound.">
+        <Section title={t('tone')} hint={t('toneHint')}>
           <ChoiceField
-            label="Tone"
+            label={t('tone')}
             options={options.tones}
             value={profile.tone}
             onChange={(v) => set('tone', v)}
-            placeholder="Or in your own words"
+            placeholder={t('ownWords')}
           />
         </Section>
-        <Section title="Words to avoid" hint="Every prompt forbids them.">
+        <Section title={t('avoid')} hint={t('avoidHint')}>
           <TagsField
-            label="Words to avoid"
+            label={t('avoid')}
             value={profile.prohibitedWords}
             onChange={(v) => set('prohibitedWords', v)}
-            placeholder="Add a word"
+            placeholder={t('addWord')}
             max={30}
+          />
+        </Section>
+        <Section title={t('contentLanguage')} hint={t('contentLanguageHint')}>
+          <LanguageField
+            label={t('contentLanguage')}
+            value={profile.language}
+            onChange={(v) => set('language', v)}
           />
         </Section>
       </div>
 
       <div className="flex flex-col gap-4 xl:sticky xl:top-20">
         <div className="rounded-xl border border-line bg-canvas p-3">
-          <p className="mb-2 px-2 text-xs text-muted">In every prompt</p>
+          <p className="mb-2 px-2 text-xs text-muted">{t('inEveryPrompt')}</p>
           <BriefPreview lines={briefLines(profile)} />
         </div>
         <div className="flex flex-col gap-2">
           <Button onClick={() => void save()} disabled={!dirty || saving} className="w-full">
-            {saving ? 'Saving…' : dirty ? `Save as version ${version + 1}` : 'No changes'}
+            {saving
+              ? t('saving')
+              : dirty
+                ? t('saveAsVersion', { version: version + 1 })
+                : t('noChanges')}
           </Button>
           {dirty ? (
             <Button variant="quiet" onClick={() => setProfile(current)} className="w-full">
-              Discard changes
+              {t('discard')}
             </Button>
           ) : null}
           {message ? (

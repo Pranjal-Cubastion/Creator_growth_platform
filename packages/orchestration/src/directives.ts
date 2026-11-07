@@ -20,6 +20,12 @@ export interface DirectiveSources {
   profile: typeof workspaceProfiles.$inferSelect;
   brandKit: typeof brandKits.$inferSelect;
   language: LanguageRoute;
+  /** Off for a brief that already says exactly what it wants (a Storyboard scene, built from the
+   *  creator's own words and keyframe): the workspace's tone, pillars, goal and brand look are
+   *  audience context meant for the AI-planned flow, and here they only compete with an explicit
+   *  instruction the creator never asked to be blended with a brand voice. Safety-relevant
+   *  directives (prohibited words) and language are kept either way. */
+  skipWorkspaceContext?: boolean;
 }
 
 function isSettingValue(value: unknown): value is SettingValue {
@@ -44,7 +50,8 @@ function optional(key: string, value: SettingValue | null | undefined): Directiv
 
 /** Every source's say on every setting, before precedence is applied. */
 export function collectDirectives(sources: DirectiveSources): Directive[] {
-  const { outputType, targetPlatform, params, template, config, profile, brandKit } = sources;
+  const { outputType, targetPlatform, params, template, config, profile, brandKit, skipWorkspaceContext } =
+    sources;
   const asked = Array.isArray(params.platforms)
     ? params.platforms.filter((p): p is TargetPlatform => p === 'instagram' || p === 'linkedin')
     : [];
@@ -88,14 +95,18 @@ export function collectDirectives(sources: DirectiveSources): Directive[] {
     .join(', ');
   const workspaceDefaults: Directive[] = [
     { key: 'language', value: sources.language.displayName, source: 'profile' },
-    ...optional('tone', profile.tone),
-    ...optional('creator', creator),
-    ...optional('pillars', profile.pillars),
-    ...optional('goal', profile.goal90d),
     ...optional('prohibitedWords', profile.prohibitedWords),
-    ...optional('tagline', brandKit.tagline),
-    ...optional('brandColours', brandKit.colors),
-    ...optional('typography', brandKit.typography),
+    ...(skipWorkspaceContext
+      ? []
+      : [
+          ...optional('tone', profile.tone),
+          ...optional('creator', creator),
+          ...optional('pillars', profile.pillars),
+          ...optional('goal', profile.goal90d),
+          ...optional('tagline', brandKit.tagline),
+          ...optional('brandColours', brandKit.colors),
+          ...optional('typography', brandKit.typography),
+        ]),
   ];
 
   return [

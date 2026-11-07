@@ -61,6 +61,9 @@ import { TemplatesDialog } from './templates-dialog';
 import type { TemplateCard } from './template-picker';
 import { PromptDisclosure } from './prompt-disclosure';
 import { ControlPanel } from './control-panel';
+import { useT } from '@/i18n/client';
+import type { Translate } from '@/i18n/define';
+import { studioMessages } from './studio.messages';
 
 // Studio (plan section 13, WP14, redone WP56): plain intent in, compiled prompt visible and
 // editable, cost before submit, output streamed, and the job carries on if you leave.
@@ -139,38 +142,50 @@ const DRAWN: ReadonlySet<string> = new Set(['image', 'thumbnail_set', 'video']);
 
 const TERMINAL: ReadonlySet<JobStatus> = new Set(['COMPLETE', 'BLOCKED', 'FAILED', 'CANCELLED']);
 
-const STATUS: Record<JobStatus, { label: string; tone: string }> = {
-  QUEUED: { label: 'Queued', tone: 'border-line text-muted' },
-  RUNNING: { label: 'Writing', tone: 'border-accent/50 text-accent' },
-  MODERATING: { label: 'Checking', tone: 'border-accent/50 text-accent' },
-  COMPLETE: { label: 'Done', tone: 'border-good/50 text-good' },
-  BLOCKED: { label: 'Blocked', tone: 'border-bad/50 text-bad' },
-  FAILED: { label: 'Failed', tone: 'border-bad/50 text-bad' },
-  CANCELLED: { label: 'Cancelled', tone: 'border-line text-muted' },
+type StudioKey = keyof (typeof studioMessages)['en'];
+type StudioT = Translate<(typeof studioMessages)['en']>;
+
+const STATUS: Record<JobStatus, { label: StudioKey; tone: string }> = {
+  QUEUED: { label: 'statusQueued', tone: 'border-line text-muted' },
+  RUNNING: { label: 'statusRunning', tone: 'border-accent/50 text-accent' },
+  MODERATING: { label: 'statusModerating', tone: 'border-accent/50 text-accent' },
+  COMPLETE: { label: 'statusComplete', tone: 'border-good/50 text-good' },
+  BLOCKED: { label: 'statusBlocked', tone: 'border-bad/50 text-bad' },
+  FAILED: { label: 'statusFailed', tone: 'border-bad/50 text-bad' },
+  CANCELLED: { label: 'statusCancelled', tone: 'border-line text-muted' },
 };
 
-const REFUSALS: Record<string, string> = {
-  profile_required: 'Set up your profile first: every prompt is written from it.',
-  brand_kit_required: 'Save a brand kit first: every prompt uses it.',
-  insufficient_credits: 'Not enough credits for this.',
-  insufficient_video_seconds: 'Not enough video seconds for this.',
-  moderation_unavailable: 'The safety check is unavailable right now. Try again in a moment.',
-  template_not_found: 'That template is no longer available.',
-  prompt_not_found: 'That prompt no longer matches this request. Compile it again.',
+const REFUSALS: Record<string, StudioKey> = {
+  profile_required: 'refusalProfileRequired',
+  brand_kit_required: 'refusalBrandKitRequired',
+  insufficient_credits: 'refusalInsufficientCredits',
+  insufficient_video_seconds: 'refusalInsufficientVideoSeconds',
+  moderation_unavailable: 'refusalModerationUnavailable',
+  template_not_found: 'refusalTemplateNotFound',
+  prompt_not_found: 'refusalPromptNotFound',
 };
+
+/** A generator's name in the reader's language, falling back to the shared English label. */
+function kindLabel(t: StudioT, key: string): string {
+  const messageKey = `kind_${key}`;
+  return messageKey in studioMessages.en
+    ? t(messageKey as StudioKey)
+    : (LABEL[key] ?? key);
+}
 
 interface ApiBody {
   error?: { code?: string; category?: string; issues?: Array<{ message: string }> };
 }
 
-function refusal(body: ApiBody): string {
+function refusal(t: StudioT, body: ApiBody): string {
   const error = body.error;
-  if (!error) return 'Something went wrong. Try again.';
+  if (!error) return t('refusalGeneric');
   if (error.issues?.length) return error.issues.map((i) => i.message).join('. ');
   if (error.code === 'blocked') {
-    return `The request was blocked by the safety check (${error.category ?? 'policy'}). Nothing was charged.`;
+    return t('refusalBlocked', { category: error.category ?? t('refusalPolicy') });
   }
-  return REFUSALS[error.code ?? ''] ?? `Could not do that (${error.code}).`;
+  const known = REFUSALS[error.code ?? ''];
+  return known ? t(known) : t('refusalCode', { code: error.code ?? '' });
 }
 
 function ago(iso: string) {
@@ -302,6 +317,7 @@ export function Studio({
   art: string[];
 }) {
   const router = useRouter();
+  const t = useT(studioMessages);
   const base = `/api/w/${workspaceId}`;
 
   const startingKind = KINDS.find((k) => k.key === initialKind)?.key ?? null;
@@ -559,7 +575,7 @@ export function Studio({
       reference?: { key: string; url: string };
     };
     if (!r?.ok || !body.reference) {
-      setReferenceError(refusal(body ?? {}));
+      setReferenceError(refusal(t, body ?? {}));
       return;
     }
     const reference = body.reference;
@@ -577,7 +593,7 @@ export function Studio({
     setBusy(null);
     const body = (await r?.json().catch(() => ({}))) as ApiBody & { prompt?: CompiledPromptView };
     if (!r?.ok || !body.prompt) {
-      setError(refusal(body ?? {}));
+      setError(refusal(t, body ?? {}));
       return null;
     }
     setPrompt(body.prompt);
@@ -607,7 +623,7 @@ export function Studio({
       job?: JobView;
       prompt?: CompiledPromptView;
     };
-    if (!r?.ok || !body.job) return setError(refusal(body ?? {}));
+    if (!r?.ok || !body.job) return setError(refusal(t, body ?? {}));
     if (body.prompt) {
       setPrompt(body.prompt);
       setPromptFor(requestKey);
@@ -627,7 +643,7 @@ export function Studio({
   const shownIntent = openJobRow?.intentText || jobIntent;
   // The length that job asked for, which the script meter measures the result against.
   const shownDuration = openJobRow?.durationSeconds ?? null;
-  const credit = (n: number) => `${n} ${n === 1 ? 'credit' : 'credits'}`;
+  const credit = (n: number) => t(n === 1 ? 'creditOne' : 'creditMany', { n });
 
   /** Switching kind, from the dialog or from the tabs below (WP64) — one reset either way. */
   function selectKind(picked: string) {
@@ -666,14 +682,12 @@ export function Studio({
         <div className="w-full px-2 sm:px-4 pb-56 pt-2">
           {blocked ? (
             <div className="mb-4 rounded-xl border border-accent/40 bg-accent/10 px-4 py-3 text-sm text-ink backdrop-blur">
-              {!ready.profile
-                ? 'Answer the profile questions first; every prompt is written from them.'
-                : 'Save a brand kit first; every prompt uses it.'}{' '}
+              {!ready.profile ? t('blockedProfile') : t('blockedBrandKit')}{' '}
               <Link
                 href={`/w/${workspaceId}/${ready.profile ? 'brand' : 'onboarding'}`}
                 className="text-accent hover:underline"
               >
-                {ready.profile ? 'Open Brand' : 'Start'}
+                {ready.profile ? t('openBrand') : t('start')}
               </Link>
             </div>
           ) : null}
@@ -687,7 +701,7 @@ export function Studio({
                   className="tap-target mb-3 flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted transition-colors duration-base ease-standard hover:text-ink"
                 >
                   <CloseIcon width={16} height={16} aria-hidden />
-                  Back to the gallery
+                  {t('backToGallery')}
                 </button>
                 <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface/95 p-5 shadow-floating backdrop-blur">
                 {outputs.length > 0 ? (
@@ -765,9 +779,7 @@ export function Studio({
                 ) : streamed && (!TERMINAL.has(job.status) || job.status === 'COMPLETE') ? (
                   <div className="flex flex-col gap-2">
                     <p className="text-xs text-muted">
-                      {job.status === 'COMPLETE'
-                        ? 'Loading the finished result…'
-                        : 'Writing… copy unlocks once it is checked.'}
+                      {job.status === 'COMPLETE' ? t('loadingFinished') : t('writingUnlocks')}
                     </p>
                     <p className="whitespace-pre-wrap rounded-xl border border-line bg-raised px-4 py-3 text-[15px] leading-7 text-ink/80">
                       {streamed}
@@ -782,15 +794,15 @@ export function Studio({
                       sceneCount={Math.max(1, Math.round(durationSeconds / SECONDS_PER_SCENE))}
                       label={
                         job.generatorKey === 'video'
-                          ? 'Filming scene by scene'
+                          ? t('filmingSceneByScene')
                           : DRAWN.has(job.generatorKey)
-                            ? 'Drawing it now'
-                            : 'Writing…'
+                            ? t('drawingNow')
+                            : t('writing')
                       }
                     />
                   )
                 ) : job.status === 'COMPLETE' ? (
-                  <p className="text-sm text-muted">Loading the result…</p>
+                  <p className="text-sm text-muted">{t('loadingResult')}</p>
                 ) : null}
                 </section>
               </div>
@@ -802,7 +814,7 @@ export function Studio({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-ink">
-                      {LABEL[job.generatorKey] ?? job.generatorKey}
+                      {kindLabel(t, job.generatorKey)}
                     </p>
                     {shownIntent ? (
                       <p className="line-clamp-3 text-xs text-muted">{shownIntent}</p>
@@ -811,36 +823,40 @@ export function Studio({
                   <span
                     className={cx('rounded-full border px-3 py-1 text-xs', STATUS[job.status].tone)}
                   >
-                    {checking && job.status !== 'QUEUED' ? 'Checking · ' : ''}
+                    {checking && job.status !== 'QUEUED' ? t('checkingPrefix') : ''}
                     {job.status === 'RUNNING' && job.generatorKey === 'video'
-                      ? 'Filming'
+                      ? t('filming')
                       : job.status === 'RUNNING' && DRAWN.has(job.generatorKey)
-                        ? 'Drawing'
-                        : STATUS[job.status].label}
+                        ? t('drawing')
+                        : t(STATUS[job.status].label)}
                   </span>
                 </div>
 
                 <p className="text-xs text-muted">
                   {job.held.videoSeconds > 0
                     ? job.status === 'COMPLETE'
-                      ? `${job.settled?.videoSeconds ?? job.held.videoSeconds}s of video charged.`
+                      ? t('videoCharged', { n: job.settled?.videoSeconds ?? job.held.videoSeconds })
                       : TERMINAL.has(job.status)
-                        ? `${job.held.videoSeconds}s refunded in full.`
-                        : `${job.held.videoSeconds}s held until it is done.`
+                        ? t('videoRefunded', { n: job.held.videoSeconds })
+                        : t('videoHeld', { n: job.held.videoSeconds })
                     : job.status === 'COMPLETE'
-                      ? `${credit(job.settled?.credits ?? job.held.credits)} charged.`
+                      ? t('creditsCharged', {
+                          credits: credit(job.settled?.credits ?? job.held.credits),
+                        })
                       : TERMINAL.has(job.status)
-                        ? `${credit(job.held.credits)} refunded in full.`
-                        : `${credit(job.held.credits)} held until it is done.`}
+                        ? t('creditsRefunded', { credits: credit(job.held.credits) })
+                        : t('creditsHeld', { credits: credit(job.held.credits) })}
                 </p>
 
                 {job.error ? (
                   <p className="rounded-lg border border-bad/40 bg-bad/10 px-3 py-2 text-sm text-ink">
                     {job.status === 'BLOCKED'
-                      ? `Blocked by the safety check${job.error.category ? ` (${job.error.category})` : ''}. Nothing was charged.`
+                      ? t('errorBlocked', {
+                          category: job.error.category ? ` (${job.error.category})` : '',
+                        })
                       : job.error.code === 'MODERATION_UNAVAILABLE'
-                        ? 'The safety check was unavailable, so this was not released. Nothing was charged; try again.'
-                        : 'This one did not work. Nothing was charged; try again.'}
+                        ? t('errorModerationUnavailable')
+                        : t('errorFailed')}
                   </p>
                 ) : null}
 
@@ -856,8 +872,8 @@ export function Studio({
                         disabled={!canGo}
                       >
                         {busy === 'starting'
-                          ? 'Starting…'
-                          : `Storyboard first${storyboardCost === null ? '' : ` · ${credit(storyboardCost)}`}`}
+                          ? t('starting')
+                          : `${t('storyboardFirst')}${storyboardCost === null ? '' : ` · ${credit(storyboardCost)}`}`}
                       </Button>
                     ) : null}
                     <Button
@@ -869,12 +885,12 @@ export function Studio({
                       }
                     >
                       {busy === 'starting'
-                        ? 'Starting…'
+                        ? t('starting')
                         : kind === 'video'
                           ? storyboardId
-                            ? 'Film this storyboard'
-                            : 'Film it'
-                          : 'Generate another'}
+                            ? t('filmStoryboard')
+                            : t('filmIt')
+                          : t('generateAnother')}
                     </Button>
                   </div>
                 )}
@@ -906,7 +922,7 @@ export function Studio({
                           )}
                           aria-hidden
                         />
-                        <span className="max-w-32 truncate">{j.intentText || LABEL[j.generatorKey]}</span>
+                        <span className="max-w-32 truncate">{j.intentText || kindLabel(t, j.generatorKey)}</span>
                       </button>
                     ))}
                 </div>
@@ -993,14 +1009,14 @@ export function Studio({
       <Dialog
         open={moreOpen}
         onClose={() => setMoreOpen(false)}
-        title="More controls"
+        title={t('moreControls')}
         className="max-w-lg"
       >
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <label htmlFor="studio-tone" className="flex items-center gap-1.5">
               <ControlLabel icon={SparklesIcon}>
-                Tone for this one <span className="normal-case text-faint">(optional)</span>
+                {t('toneForThis')} <span className="normal-case text-faint">{t('optional')}</span>
               </ControlLabel>
             </label>
             <input
@@ -1008,26 +1024,28 @@ export function Studio({
               value={tone}
               onChange={(event) => setTone(event.target.value)}
               maxLength={80}
-              placeholder={profileTone ? `Your usual: ${profileTone}` : 'Your profile tone'}
+              placeholder={
+                profileTone ? t('yourUsualTone', { tone: profileTone }) : t('yourProfileTone')
+              }
               className="h-11 w-full rounded-xl border border-line bg-raised px-4 text-sm text-ink outline-none transition placeholder:text-faint focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
             />
           </div>
 
           {!VISUAL.has(kind) ? (
             <div className="flex flex-col gap-1.5">
-              <ControlLabel icon={LinkIcon}>For</ControlLabel>
+              <ControlLabel icon={LinkIcon}>{t('for')}</ControlLabel>
               <Dropdown
-                aria-label="Platform"
+                aria-label={t('platform')}
                 value={platform ?? ''}
                 onChange={(v) => setPlatform(v === '' ? null : (v as TargetPlatform))}
-                options={[{ value: '', label: 'Anywhere' }, ...PLATFORMS]}
+                options={[{ value: '', label: t('anywhere') }, ...PLATFORMS]}
               />
             </div>
           ) : null}
 
           {kind === 'caption_set' ? (
             <div className="flex flex-col gap-1.5">
-              <ControlLabel icon={TypeIcon}>Captions for</ControlLabel>
+              <ControlLabel icon={TypeIcon}>{t('captionsFor')}</ControlLabel>
               <div className="flex flex-wrap gap-1.5">
                 {PLATFORMS.map((p) => {
                   const on = captionFor.includes(p.value);
@@ -1053,16 +1071,18 @@ export function Studio({
                   );
                 })}
               </div>
-              <span className="text-caption text-faint">None picked: the platform above.</span>
+              <span className="text-caption text-faint">{t('nonePicked')}</span>
             </div>
           ) : null}
 
           {REFERENCEABLE.has(kind) ? (
             <div className="flex flex-col gap-1.5">
               <ControlLabel icon={ImageIcon}>
-                Reference images{' '}
+                {t('referenceImages')}{' '}
                 <span className="normal-case text-faint">
-                  (optional, up to {kind === 'video' ? VIDEO_REFERENCE_CAP : MAX_REFERENCE_IMAGES})
+                  {t('referenceOptional', {
+                    n: kind === 'video' ? VIDEO_REFERENCE_CAP : MAX_REFERENCE_IMAGES,
+                  })}
                 </span>
               </ControlLabel>
               <div className="flex flex-wrap gap-2">
@@ -1078,7 +1098,7 @@ export function Studio({
                         setReferenceImages((current) => current.filter((_, i) => i !== index))
                       }
                       className="tap-target absolute inset-0 flex cursor-pointer items-center justify-center bg-black/60 text-canvas opacity-0 transition-opacity duration-base ease-standard group-hover:opacity-100 group-focus-visible:opacity-100"
-                      aria-label="Remove this reference image"
+                      aria-label={t('removeReference')}
                     >
                       <CloseIcon width={18} height={18} />
                     </button>
@@ -1090,7 +1110,7 @@ export function Studio({
                     type="button"
                     onClick={() => referenceInputRef.current?.click()}
                     disabled={referenceUploading}
-                    aria-label="Add a reference image"
+                    aria-label={t('addReference')}
                     className="tap-target flex size-16 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-dashed border-line bg-raised text-muted transition-colors duration-base ease-standard hover:border-faint hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {referenceUploading ? (
@@ -1106,19 +1126,13 @@ export function Studio({
 
           {kind === 'video' ? (
             <p className="text-caption text-faint">
-              However many eight-second beats best tell it, free-flowing, in about{' '}
-              {durationSeconds}s.
-              {durationSeconds > SECONDS_PER_SCENE
-                ? ' The video model films one beat a minute, so a longer piece takes a few minutes.'
-                : ''}{' '}
-              {kind === 'video' ? 'Omni generates its own sound; voiceover still layers a spoken track over it if it is on.' : ''}
+              {t('videoBeats', { n: durationSeconds })}
+              {durationSeconds > SECONDS_PER_SCENE ? ` ${t('videoBeatsLong')}` : ''}{' '}
+              {kind === 'video' ? t('omniSound') : ''}
             </p>
           ) : null}
 
-          <p className="text-caption text-muted">
-            Writing the prompt is free. Credits are held when you generate, charged when it is
-            done, and refunded in full if it fails or is blocked.
-          </p>
+          <p className="text-caption text-muted">{t('creditsNote')}</p>
         </div>
       </Dialog>
 
@@ -1126,7 +1140,7 @@ export function Studio({
         <Dialog
           open={promptOpen}
           onClose={() => setPromptOpen(false)}
-          title="The compiled prompt"
+          title={t('compiledPrompt')}
           className="max-w-2xl"
         >
           <PromptDisclosure

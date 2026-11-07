@@ -12,7 +12,10 @@ import {
   type DragEvent,
   type ReactNode,
 } from 'react';
-import { COMING_BACK, IN_FLIGHT, STATUS_BADGE, STATUS_TEXT } from '@/lib/post-status';
+import { useLanguageTag, useT } from '@/i18n/client';
+import type { Translate } from '@/i18n/define';
+import { COMING_BACK, IN_FLIGHT, STATUS_BADGE } from '@/lib/post-status';
+import { composerMessages } from './composer.messages';
 import { InstagramPost, LinkedInPost } from './post-previews';
 
 // Split pane (Buffer, Typefully style): compose on the left, a pinned live preview on the
@@ -60,12 +63,15 @@ const EMOJIS =
     ' ',
   );
 
-function describe(body: ApiError, fallback: string): string {
+type T = Translate<(typeof composerMessages)['en']>;
+
+function describe(t: T, body: ApiError, fallback: string): string {
   const error = body.error;
   if (error?.issues?.length) return error.issues.map((i) => i.message).join('. ');
-  if (error?.code === 'blocked') return `Blocked by moderation (${error.category ?? 'policy'}).`;
-  if (error?.code === 'moderation_unavailable') return 'Moderation is unavailable; try again.';
-  return error?.code ? `${fallback} (${error.code})` : fallback;
+  if (error?.code === 'blocked')
+    return t('blocked', { category: error.category ?? t('blockedPolicy') });
+  if (error?.code === 'moderation_unavailable') return t('moderationUnavailable');
+  return error?.code ? t('withCode', { message: fallback, code: error.code }) : fallback;
 }
 
 /** Drafts live in this browser only: text, targets and frame, not the image. */
@@ -92,13 +98,13 @@ function writeDraft(workspaceId: string, draft: Draft | null) {
   }
 }
 
-function clock(iso: string) {
-  return new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+function clock(iso: string, tag: string) {
+  return new Date(iso).toLocaleTimeString(tag, { hour: '2-digit', minute: '2-digit' });
 }
 
 /** A scheduled time is days away as often as hours, so it says which day as well. */
-function fullClock(iso: string) {
-  return new Date(iso).toLocaleString('en-IN', {
+function fullClock(iso: string, tag: string) {
+  return new Date(iso).toLocaleString(tag, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -170,6 +176,8 @@ export function Composer({
   /** Suggestions from the workspace's content pillars. */
   hashtags: string[];
 }) {
+  const t = useT(composerMessages);
+  const tag = useLanguageTag();
   // Rendered only in the browser (see composer-loader), so the draft can seed the state.
   const [initial] = useState(() => readDraft(workspaceId));
   const [text, setText] = useState(initial?.text ?? '');
@@ -298,7 +306,7 @@ export function Composer({
         | null;
       setBusy(null);
       if (!response?.ok || !body?.sourceOutputId) {
-        setError(describe(body ?? {}, 'That could not be brought into a post'));
+        setError(describe(t, body ?? {}, t('attachFailed')));
         return;
       }
       if (body.upload) {
@@ -351,7 +359,7 @@ export function Composer({
 
   function chooseFile(next: File | null) {
     if (next && !['image/jpeg', 'image/png'].includes(next.type)) {
-      setError('Use a JPEG or PNG image.');
+      setError(t('useJpegPng'));
       return;
     }
     if (previewRef.current) URL.revokeObjectURL(previewRef.current);
@@ -397,7 +405,7 @@ export function Composer({
     const draft = { text, chosen, frame, savedAt: new Date().toISOString() };
     if (writeDraft(workspaceId, draft)) {
       setSavedAt(draft.savedAt);
-      toast({ tone: 'neutral', message: 'Draft saved on this device.' });
+      toast({ tone: 'neutral', message: t('draftSavedToast') });
     }
   }
 
@@ -412,7 +420,7 @@ export function Composer({
         const uploaded = await fetch(`${base}/uploads`, { method: 'POST', body: form });
         const body = (await uploaded.json()) as ApiError & { upload?: { key: string } };
         if (!uploaded.ok || !body.upload) {
-          setError(describe(body, 'The image could not be uploaded'));
+          setError(describe(t, body, t('uploadFailed')));
           return;
         }
         mediaKey = body.upload.key;
@@ -435,7 +443,7 @@ export function Composer({
         scheduledAt?: string | null;
       };
       if (!response.ok || !body.publicationId) {
-        setError(describe(body, 'The post could not be sent'));
+        setError(describe(t, body, t('postFailed')));
         return;
       }
       writeDraft(workspaceId, null);
@@ -448,16 +456,18 @@ export function Composer({
       toast({
         tone: 'good',
         message: body.scheduledAt
-          ? `Scheduled for ${new Date(body.scheduledAt).toLocaleString('en-IN', {
-              day: 'numeric',
-              month: 'short',
-              hour: '2-digit',
-              minute: '2-digit',
-            })}.`
-          : 'Handed to the worker. The sync centre shows what the platform says.',
+          ? t('scheduledForToast', {
+              when: new Date(body.scheduledAt).toLocaleString(tag, {
+                day: 'numeric',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            })
+          : t('handedToWorker'),
       });
     } catch {
-      setError('Something went wrong on the way. Check your connection and try again.');
+      setError(t('networkError'));
     } finally {
       setBusy(null);
     }
@@ -478,14 +488,14 @@ export function Composer({
   if (accounts.length === 0) {
     return (
       <section className="rounded-2xl border border-line bg-surface px-6 py-8">
-        <h1 className="text-title font-display font-semibold text-ink">Create post</h1>
+        <h1 className="text-title font-display font-semibold text-ink">{t('title')}</h1>
         <p className="mt-2 max-w-prose text-sm text-muted">
-          Connect Instagram or LinkedIn first. Until the connect flow exists, run{' '}
-          <code className="text-ink">pnpm --filter @cgp/worker accounts:import</code> with this
-          workspace&apos;s id.
+          {t('connectFirst')}{' '}
+          <code className="text-ink">pnpm --filter @cgp/worker accounts:import</code>{' '}
+          {t('connectFirstTail')}
         </p>
         <Link href={`/w/${workspaceId}/accounts`} className="mt-4 inline-block text-sm text-accent">
-          Go to Accounts
+          {t('goToAccounts')}
         </Link>
       </section>
     );
@@ -503,15 +513,15 @@ export function Composer({
       {/* Left: creation and controls. */}
       <section className="flex flex-col rounded-2xl border border-line bg-surface">
         <header className="flex items-center justify-between gap-3 px-6 pt-5">
-          <h1 className="text-title font-display font-semibold text-ink">Create post</h1>
+          <h1 className="text-title font-display font-semibold text-ink">{t('title')}</h1>
           <span className="text-xs text-muted" aria-live="polite">
             {publicationId
               ? pendingSchedule
-                ? 'Scheduled'
-                : 'Sent'
+                ? t('scheduled')
+                : t('sent')
               : savedAt
-                ? `Draft saved · ${clock(savedAt)}`
-                : 'Drafts save as you type'}
+                ? t('draftSavedAt', { time: clock(savedAt, tag) })
+                : t('draftsSaveAsYouType')}
           </span>
         </header>
 
@@ -519,13 +529,13 @@ export function Composer({
           <div className="flex flex-col gap-3 px-6 py-5">
             <p className="text-sm text-muted">
               {pendingSchedule && scheduledAt
-                ? `Scheduled for ${fullClock(scheduledAt)}. It goes out on its own; you can close this.`
+                ? t('scheduledForLong', { when: fullClock(scheduledAt, tag) })
                 : done
-                  ? 'Finished. Each account published on its own.'
-                  : 'Publishing. Each account goes on its own, so one can succeed while another fails.'}
+                  ? t('finished')
+                  : t('publishing')}
             </p>
             {targets.length === 0 ? (
-              <p className="text-sm text-muted">{pendingSchedule ? 'Waiting…' : 'Queued…'}</p>
+              <p className="text-sm text-muted">{pendingSchedule ? t('waiting') : t('queued')}</p>
             ) : null}
             {targets.map((target) => (
               <div
@@ -547,16 +557,16 @@ export function Composer({
                       rel="noreferrer"
                       className="text-sm text-accent hover:underline"
                     >
-                      View post
+                      {t('viewPost')}
                     </a>
                   ) : null}
-                  <Badge tone={STATUS_BADGE[target.status]}>{STATUS_TEXT[target.status]}</Badge>
+                  <Badge tone={STATUS_BADGE[target.status]}>{t(`status_${target.status}`)}</Badge>
                 </div>
               </div>
             ))}
             {done ? (
               <Button variant="secondary" onClick={startOver} className="w-full">
-                Write another post
+                {t('writeAnother')}
               </Button>
             ) : null}
           </div>
@@ -566,7 +576,7 @@ export function Composer({
               {/* 1. Where it goes. */}
               <div className="flex flex-col gap-2">
                 <span className="text-xs font-medium uppercase tracking-wide text-muted">
-                  Post to
+                  {t('postTo')}
                 </span>
                 <div className="flex flex-wrap gap-2">
                   {accounts.map((account) => {
@@ -578,7 +588,7 @@ export function Composer({
                         aria-pressed={on}
                         title={
                           account.sharedDemo
-                            ? `${account.displayName} — the team's own account, borrowed`
+                            ? t('sharedDemoTitle', { name: account.displayName })
                             : account.displayName
                         }
                         onClick={() => toggle(account.id)}
@@ -597,7 +607,7 @@ export function Composer({
                           </span>
                         </span>
                         {NAMES[account.platform]}
-                        {account.sharedDemo ? <span className="text-faint">(demo)</span> : null}
+                        {account.sharedDemo ? <span className="text-faint">{t('demo')}</span> : null}
                       </button>
                     );
                   })}
@@ -610,7 +620,7 @@ export function Composer({
                   htmlFor="post-text"
                   className="text-xs font-medium uppercase tracking-wide text-muted"
                 >
-                  Text
+                  {t('text')}
                 </label>
                 <div className="rounded-xl border border-line bg-raised transition focus-within:border-accent/70 focus-within:ring-2 focus-within:ring-accent/15">
                   <textarea
@@ -619,7 +629,7 @@ export function Composer({
                     value={text}
                     onChange={(event) => setText(event.target.value)}
                     rows={9}
-                    placeholder="What do you want to say?"
+                    placeholder={t('textPlaceholder')}
                     className="block w-full resize-y rounded-t-xl bg-transparent px-4 py-3 text-[15px] leading-6 text-ink outline-none placeholder:text-faint"
                   />
                   <div className="relative flex items-center gap-1 border-t border-line px-2 py-1.5">
@@ -629,14 +639,14 @@ export function Composer({
                       aria-expanded={emojiOpen}
                       className="tap-target flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-sm text-muted transition hover:bg-surface hover:text-ink"
                     >
-                      <SmileIcon width={16} height={16} aria-hidden /> Emoji
+                      <SmileIcon width={16} height={16} aria-hidden /> {t('emoji')}
                     </button>
                     <button
                       type="button"
                       onClick={() => insert('#')}
                       className="tap-target flex h-8 cursor-pointer items-center rounded-lg px-2 text-sm text-muted transition hover:bg-surface hover:text-ink"
                     >
-                      # Hashtag
+                      {t('hashtag')}
                     </button>
                     {emojiOpen ? (
                       <div className="absolute bottom-11 left-2 z-20 grid w-72 grid-cols-8 gap-1 rounded-xl border border-line bg-raised p-2 shadow-2xl">
@@ -644,7 +654,7 @@ export function Composer({
                           <button
                             key={emoji}
                             type="button"
-                            aria-label={`Insert ${emoji}`}
+                            aria-label={t('insertEmoji', { emoji })}
                             onClick={() => {
                               insert(emoji);
                               setEmojiOpen(false);
@@ -661,7 +671,7 @@ export function Composer({
 
                 {suggestions.length > 0 ? (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs text-muted">From your pillars:</span>
+                    <span className="text-xs text-muted">{t('fromPillars')}</span>
                     {suggestions.map((tag) => (
                       <button
                         key={tag}
@@ -680,10 +690,10 @@ export function Composer({
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-1.5 text-xs font-medium text-muted">
                         <TrendIcon width={14} height={14} aria-hidden className="text-faint" />
-                        Trend fit
+                        {t('trendFit')}
                       </span>
                       {fitLoading ? (
-                        <span className="text-xs text-faint">Checking…</span>
+                        <span className="text-xs text-faint">{t('checking')}</span>
                       ) : fit ? (
                         <span
                           className={cx(
@@ -703,15 +713,16 @@ export function Composer({
                     {!fitLoading && fit && fit.matches.length > 0 ? (
                       <>
                         <p className="text-xs text-muted">
-                          Closest to{' '}
-                          <span className="text-ink">{fit.matches[0]!.topicTitle}</span> (
-                          {fit.matches[0]!.niche}, rising {fit.matches[0]!.velocityScore}/100).
-                          Not a virality score — just how much of that topic&apos;s own language
-                          this already uses.
+                          {t('closestTo')}{' '}
+                          <span className="text-ink">{fit.matches[0]!.topicTitle}</span>{' '}
+                          {t('closestToDetail', {
+                            niche: fit.matches[0]!.niche,
+                            velocity: fit.matches[0]!.velocityScore,
+                          })}
                         </p>
                         {fit.suggestedKeywords.length > 0 ? (
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-xs text-muted">Keywords:</span>
+                            <span className="text-xs text-muted">{t('keywords')}</span>
                             {fit.suggestedKeywords.map((k) => (
                               <button
                                 key={k}
@@ -726,7 +737,7 @@ export function Composer({
                         ) : null}
                         {fit.suggestedHashtags.length > 0 ? (
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-xs text-muted">Hashtags:</span>
+                            <span className="text-xs text-muted">{t('hashtags')}</span>
                             {fit.suggestedHashtags.map((tag) => (
                               <button
                                 key={tag}
@@ -742,8 +753,7 @@ export function Composer({
                       </>
                     ) : !fitLoading ? (
                       <p className="text-xs text-faint">
-                        Nothing on Trend Radar overlaps with this yet. Check the Trends page for
-                        angles in your niche, or this may just not be a trend-driven post.
+                        {t('noTrendOverlap')}
                       </p>
                     ) : null}
                   </div>
@@ -764,8 +774,8 @@ export function Composer({
                               : 'border-good/40 bg-good/10 text-good',
                         )}
                       >
-                        {SHORT[p]} {text.length.toLocaleString('en-IN')} /{' '}
-                        {LIMITS[p].toLocaleString('en-IN')}
+                        {SHORT[p]} {text.length.toLocaleString(tag)} /{' '}
+                        {LIMITS[p].toLocaleString(tag)}
                       </span>
                     );
                   })}
@@ -775,7 +785,7 @@ export function Composer({
               {/* 3. The image. */}
               <div className="flex flex-col gap-2">
                 <span className="text-xs font-medium uppercase tracking-wide text-muted">
-                  Media
+                  {t('media')}
                 </span>
                 <input
                   ref={fileInput}
@@ -790,7 +800,7 @@ export function Composer({
                 {busy === 'attaching' ? (
                   <div className="flex items-center gap-3 rounded-xl border border-line bg-raised p-2.5">
                     <span className="size-16 shrink-0 animate-pulse rounded-lg bg-surface" />
-                    <p className="text-sm text-muted">Bringing the picture in from the Studio…</p>
+                    <p className="text-sm text-muted">{t('bringingIn')}</p>
                   </div>
                 ) : (file || fromStudio) && preview ? (
                   <div className="flex items-center gap-3 rounded-xl border border-line bg-raised p-2.5">
@@ -798,24 +808,24 @@ export function Composer({
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={preview}
-                      alt="Selected image"
+                      alt={t('selectedImage')}
                       className="h-16 w-16 shrink-0 rounded-lg object-cover"
                     />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm text-ink">
-                        {file ? file.name : 'From the Studio'}
+                        {file ? file.name : t('fromStudio')}
                       </p>
                       <p className="text-xs text-muted">
                         {file
-                          ? `${(file.size / 1024 / 1024).toFixed(1)} MB`
-                          : 'Cut to each platform, ready to post'}
+                          ? t('sizeMb', { size: (file.size / 1024 / 1024).toFixed(1) })
+                          : t('cutToPlatforms')}
                       </p>
                     </div>
                     <label
                       htmlFor="post-media"
                       className="cursor-pointer rounded-lg px-2.5 py-1.5 text-sm text-muted hover:bg-surface hover:text-ink"
                     >
-                      Replace
+                      {t('replace')}
                     </label>
                     <button
                       type="button"
@@ -825,7 +835,7 @@ export function Composer({
                       }}
                       className="rounded-lg px-2.5 py-1.5 text-sm text-muted hover:bg-surface hover:text-bad"
                     >
-                      Remove
+                      {t('remove')}
                     </button>
                   </div>
                 ) : (
@@ -845,23 +855,23 @@ export function Composer({
                     )}
                   >
                     <span className="text-sm font-medium text-ink">
-                      Drop an image, or <span className="text-accent">browse</span>
+                      {t('dropImage')} <span className="text-accent">{t('browse')}</span>
                     </span>
-                    <span className="text-xs text-muted">JPEG or PNG, up to 8 MB</span>
+                    <span className="text-xs text-muted">{t('fileHint')}</span>
                   </label>
                 )}
 
                 {hasImage && platforms.includes('instagram') ? (
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-xs text-muted">Instagram frame</span>
+                    <span className="text-xs text-muted">{t('instagramFrame')}</span>
                     <SegmentedControl
                       name="instagram-frame"
-                      label="Instagram frame"
+                      label={t('instagramFrame')}
                       value={frame}
                       onChange={setFrame}
                       options={[
-                        { value: 'portrait', label: '4:5 Portrait' },
-                        { value: 'square', label: '1:1 Square' },
+                        { value: 'portrait', label: t('portrait') },
+                        { value: 'square', label: t('square') },
                       ]}
                     />
                   </div>
@@ -874,19 +884,18 @@ export function Composer({
               {error ? <p className="text-sm text-bad">{error}</p> : null}
               {!live ? (
                 <p className="text-xs text-muted">
-                  Practice mode: publishing is faked, nothing leaves this machine.
+                  {t('practiceMode')}
                 </p>
               ) : usingSharedDemo ? (
                 // live is true here, so this really leaves the machine: the loudest version
                 // of the warning belongs at the moment of sending, not only on Accounts.
                 <p className="rounded-lg border border-hot/40 bg-hot/5 px-3 py-2 text-xs leading-5 text-ink">
-                  This sends from the team&apos;s own account, for real, visible to the public.
-                  Nothing private, nothing you would not want attached to it.
+                  {t('sharedDemoWarning')}
                 </p>
               ) : null}
               <div className="flex gap-2">
                 <Button variant="secondary" onClick={saveNow} className="flex-1">
-                  Save draft
+                  {t('saveDraft')}
                 </Button>
                 <Button
                   variant="secondary"
@@ -894,12 +903,12 @@ export function Composer({
                   aria-pressed={when !== ''}
                   onClick={() => setWhen(when ? '' : defaultSchedule())}
                 >
-                  {when ? 'Post now instead' : 'Schedule'}
+                  {when ? t('postNowInstead') : t('schedule')}
                 </Button>
               </div>
               {when ? (
                 <label className="flex flex-col gap-1.5 text-xs text-muted">
-                  Goes out at
+                  {t('goesOutAt')}
                   <input
                     type="datetime-local"
                     value={when}
@@ -908,26 +917,26 @@ export function Composer({
                     className="rounded-lg border border-line bg-raised px-3 py-2 text-sm text-ink [color-scheme:dark]"
                   />
                   {when && !whenValid ? (
-                    <span className="text-bad">Pick a time in the future.</span>
+                    <span className="text-bad">{t('pickFuture')}</span>
                   ) : (
-                    <span>Your time. The worker checks every fifteen seconds.</span>
+                    <span>{t('yourTime')}</span>
                   )}
                 </label>
               ) : null}
               <Button onClick={() => void post()} disabled={!canPost} className="w-full">
                 {busy === 'uploading'
-                  ? 'Uploading…'
+                  ? t('uploading')
                   : busy === 'posting'
                     ? when
-                      ? 'Scheduling…'
-                      : 'Posting…'
+                      ? t('scheduling')
+                      : t('posting')
                     : when
                       ? whenValid && whenAt
-                        ? `Schedule for ${fullClock(whenAt.toISOString())}`
-                        : 'Schedule'
+                        ? t('scheduleFor', { when: fullClock(whenAt.toISOString(), tag) })
+                        : t('schedule')
                       : live
-                        ? 'Post now'
-                        : 'Post now (practice)'}
+                        ? t('postNow')
+                        : t('postNowPractice')}
               </Button>
             </footer>
           </>
@@ -941,37 +950,38 @@ export function Composer({
               library's does both properly (WP43). */}
           {activeTab ? (
             <Tabs
-              label="Preview"
+              label={t('preview')}
               value={activeTab}
               onChange={setTab}
               options={previewPlatforms.map((p) => ({ value: p, label: NAMES[p] }))}
             />
           ) : null}
           <span className="text-xs text-muted">
-            {selected.length === 0 ? 'Nothing selected yet' : 'Live preview'}
+            {selected.length === 0 ? t('nothingSelected') : t('livePreview')}
           </span>
         </div>
 
         {activeTab === 'instagram' ? (
           hasImage ? (
             <Note tone="info">
-              Fitted to {frame === 'portrait' ? '4:5' : '1:1'} with bars in your brand colour.
-              Nothing is cropped.
+              {t('fittedTo', { ratio: frame === 'portrait' ? '4:5' : '1:1' })}
             </Note>
           ) : (
-            <Note tone="warn">Instagram needs an image.</Note>
+            <Note tone="warn">{t('instagramNeedsImage')}</Note>
           )
         ) : activeTab === 'linkedin' ? (
           <Note tone="info">
             {hasImage
-              ? 'The image goes out as uploaded, at its own shape.'
-              : 'A text post. Adding an image is optional.'}
+              ? t('linkedinImage')
+              : t('linkedinText')}
           </Note>
         ) : null}
         {activeTab && text.length > LIMITS[activeTab] ? (
           <Note tone="bad">
-            {(text.length - LIMITS[activeTab]).toLocaleString('en-IN')} characters over the{' '}
-            {NAMES[activeTab]} limit.
+            {t('overLimit', {
+              n: (text.length - LIMITS[activeTab]).toLocaleString(tag),
+              platform: NAMES[activeTab],
+            })}
           </Note>
         ) : null}
 

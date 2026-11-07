@@ -168,6 +168,110 @@ describe.skipIf(!available)('buildReel', () => {
     expect(probe(reel.data)).toContain('720x1280');
   }, 180_000);
 
+  it('carries a scene’s own baked-in audio through the join when asked to', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cgp-scene-audio-'));
+    const withAudio = join(dir, 'with-audio.mp4');
+    execFileSync(bin, [
+      '-hide_banner',
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=blue:s=320x240:d=8:r=30',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=330:duration=8',
+      '-c:v',
+      'libx264',
+      '-c:a',
+      'aac',
+      '-shortest',
+      withAudio,
+    ]);
+    const sceneWithAudio = { data: new Uint8Array(readFileSync(withAudio)), durationSeconds: 8 };
+
+    const reel = await buildReel(options, {
+      scenes: [sceneWithAudio],
+      resolution: '720p',
+      carrySceneAudio: true,
+    });
+    const info = probe(reel.data);
+    expect(info).toMatch(/Stream .*Audio: aac/);
+    expect(reel.durationSeconds).toBeGreaterThan(7);
+  }, 180_000);
+
+  it('pads a silent scene with silence rather than failing, when mixed with one that has sound', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cgp-mixed-audio-'));
+    const withAudio = join(dir, 'with-audio.mp4');
+    execFileSync(bin, [
+      '-hide_banner',
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=red:s=320x240:d=8:r=30',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=330:duration=8',
+      '-c:v',
+      'libx264',
+      '-c:a',
+      'aac',
+      '-shortest',
+      withAudio,
+    ]);
+    const sceneWithAudio = { data: new Uint8Array(readFileSync(withAudio)), durationSeconds: 8 };
+
+    // `scene` (the silent fixture) has no audio stream at all — mixing it with one that does
+    // is exactly the case an uploaded clip or a Veo scene would create alongside an Omni one.
+    const reel = await buildReel(options, {
+      scenes: [scene, sceneWithAudio],
+      resolution: '720p',
+      carrySceneAudio: true,
+    });
+    const info = probe(reel.data);
+    expect(info).toMatch(/Stream .*Audio: aac/);
+    expect(reel.durationSeconds).toBeGreaterThan(15);
+  }, 180_000);
+
+  it('still produces a silent file when every scene lacks audio, even with carrySceneAudio on', async () => {
+    const reel = await buildReel(options, {
+      scenes: [scene],
+      resolution: '720p',
+      carrySceneAudio: true,
+    });
+    expect(reel.durationSeconds).toBeGreaterThan(7);
+  }, 180_000);
+
+  it('leaves the default (no carrySceneAudio) reel silent even if the scene has its own sound', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cgp-default-silent-'));
+    const withAudio = join(dir, 'with-audio.mp4');
+    execFileSync(bin, [
+      '-hide_banner',
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=green:s=320x240:d=8:r=30',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=330:duration=8',
+      '-c:v',
+      'libx264',
+      '-c:a',
+      'aac',
+      '-shortest',
+      withAudio,
+    ]);
+    const sceneWithAudio = { data: new Uint8Array(readFileSync(withAudio)), durationSeconds: 8 };
+
+    const reel = await buildReel(options, { scenes: [sceneWithAudio], resolution: '720p' });
+    expect(probe(reel.data)).not.toMatch(/Stream .*Audio/);
+  }, 180_000);
+
   it('refuses a reel with no scenes rather than writing an empty file', async () => {
     await expect(buildReel(options, { scenes: [], resolution: '720p' })).rejects.toThrow(
       /at least one scene/,

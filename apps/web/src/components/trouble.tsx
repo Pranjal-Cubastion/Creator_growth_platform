@@ -1,5 +1,9 @@
+'use client';
+
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { useT } from '@/i18n/client';
+import { troubleMessages } from './trouble.messages';
 
 /**
  * The page for when a page cannot be shown (WP51). Until now a thrown error reached Next's
@@ -16,10 +20,11 @@ export function Trouble({
   children: ReactNode;
   action?: ReactNode;
 }) {
+  const t = useT(troubleMessages);
   return (
     <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-start justify-center gap-4 px-4 py-16">
       <p className="text-caption font-medium uppercase tracking-wide text-faint">
-        Creator Growth Platform
+        {t('product')}
       </p>
       <h1 className="text-title font-display font-semibold text-ink">{title}</h1>
       <div className="text-body leading-6 text-muted">{children}</div>
@@ -29,7 +34,7 @@ export function Trouble({
           href="/"
           className="inline-flex h-11 items-center rounded-xl border border-line px-5 text-body text-ink transition duration-base ease-standard hover:border-faint"
         >
-          Go home
+          {t('goHome')}
         </Link>
       </div>
     </div>

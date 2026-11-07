@@ -10,6 +10,8 @@ import {
 import { Button, cx } from '@cgp/ui';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
+import { useLanguageTag, useT } from '@/i18n/client';
+import { outputViewMessages } from './output-view.messages';
 import { TextLayerEditor } from './text-layer-editor';
 
 // A finished output, shaped by what the generator makes: a script reads as paragraphs, hooks
@@ -29,9 +31,10 @@ function tone(used: number, limit: number): string {
 }
 
 function Count({ used, limit, unit }: { used: number; limit: number; unit: string }) {
+  const tag = useLanguageTag();
   return (
     <span className={cx('font-mono tabular-nums', tone(used, limit))}>
-      {used.toLocaleString('en-IN')}/{limit.toLocaleString('en-IN')} {unit}
+      {used.toLocaleString(tag)}/{limit.toLocaleString(tag)} {unit}
     </span>
   );
 }
@@ -41,16 +44,17 @@ function Count({ used, limit, unit }: { used: number; limit: number; unit: strin
  * published limit and, where the platform counts them, hashtags. Both update as the text does.
  */
 function CaptionMeter({ platform, text }: { platform: TargetPlatform; text: string }) {
+  const t = useT(outputViewMessages);
   const limit = PLATFORM_TEXT_LIMITS[platform];
   const tags = PLATFORM_HASHTAG_LIMITS[platform];
   const tagsUsed = countHashtags(text);
   const over = text.length > limit || (tags !== undefined && tagsUsed > tags);
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
-      <Count used={text.length} limit={limit} unit="characters" />
-      {tags === undefined ? null : <Count used={tagsUsed} limit={tags} unit="hashtags" />}
+      <Count used={text.length} limit={limit} unit={t('characters')} />
+      {tags === undefined ? null : <Count used={tagsUsed} limit={tags} unit={t('hashtags')} />}
       {over ? (
-        <span className="text-bad">Too long to post as it is; trim it before publishing.</span>
+        <span className="text-bad">{t('tooLong')}</span>
       ) : null}
     </div>
   );
@@ -78,12 +82,13 @@ export interface Accept {
 }
 
 function CopyButton({ text, locked, accept }: { text: string; locked: boolean; accept?: Accept }) {
+  const t = useT(outputViewMessages);
   const [copied, setCopied] = useState(false);
   return (
     <button
       type="button"
       disabled={locked}
-      title={locked ? 'Available once the check passes' : 'Copy'}
+      title={locked ? t('lockedCopy') : t('copy')}
       onClick={() => {
         void navigator.clipboard.writeText(text).then(() => {
           recordAcceptance(accept, text);
@@ -93,7 +98,7 @@ function CopyButton({ text, locked, accept }: { text: string; locked: boolean; a
       }}
       className="shrink-0 rounded-lg border border-line px-2.5 py-1 text-xs text-muted transition hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
     >
-      {copied ? 'Copied' : 'Copy'}
+      {copied ? t('copied') : t('copy')}
     </button>
   );
 }
@@ -172,14 +177,14 @@ export function Storyboard({
   redrawing: number | null;
 }) {
   // One at a time: a note belongs to a frame, and two open boxes would not say which.
+  const t = useT(outputViewMessages);
   const [noting, setNoting] = useState<number | null>(null);
   const [note, setNote] = useState('');
 
   return (
     <div className="flex flex-col gap-3">
       <p className="text-body text-muted">
-        The shots, in order, as they would be filmed. Drawing them cost a few credits; filming them
-        spends video seconds, so this is the cheap place to find out a reel is wrong.
+        {t('storyboardIntro')}
       </p>
 
       {/*
@@ -196,7 +201,7 @@ export function Storyboard({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={frame.url}
-                  alt={`Scene ${frame.index + 1}`}
+                  alt={t('sceneN', { n: frame.index + 1 })}
                   className="aspect-[9/16] w-full bg-black object-cover"
                 />
                 <span className="absolute left-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-caption text-white backdrop-blur">
@@ -209,7 +214,7 @@ export function Storyboard({
                 title={frame.prompt}
                 className="line-clamp-3 text-caption leading-5 text-muted"
               >
-                {frame.prompt || `Scene ${frame.index + 1}`}
+                {frame.prompt || t('sceneN', { n: frame.index + 1 })}
               </figcaption>
 
               {/*
@@ -231,8 +236,8 @@ export function Storyboard({
                       }
                     }}
                     maxLength={200}
-                    aria-label={`What is wrong with scene ${frame.index + 1}`}
-                    placeholder="What is wrong with it?"
+                    aria-label={t('whatIsWrongWith', { n: frame.index + 1 })}
+                    placeholder={t('whatIsWrong')}
                     className="h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-caption text-ink outline-none transition placeholder:text-faint focus:border-accent/70"
                   />
                   <div className="flex items-center gap-1.5">
@@ -244,14 +249,14 @@ export function Storyboard({
                       }}
                       className="tap-target h-9 flex-1 cursor-pointer rounded-lg bg-accent px-2 text-caption font-medium text-accent-ink transition duration-base ease-standard hover:opacity-90"
                     >
-                      Draw it again
+                      {t('drawAgain')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setNoting(null)}
                       className="tap-target h-9 cursor-pointer rounded-lg px-2 text-caption text-muted transition duration-base ease-standard hover:text-ink"
                     >
-                      Cancel
+                      {t('cancel')}
                     </button>
                   </div>
                 </div>
@@ -266,8 +271,10 @@ export function Storyboard({
                   className="tap-target h-9 cursor-pointer rounded-lg border border-line text-caption text-muted transition duration-base ease-standard hover:border-faint hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {redrawing === frame.index
-                    ? 'Drawing…'
-                    : `Redraw${redrawCredits === null ? '' : ` · ${redrawCredits}`}`}
+                    ? t('drawing')
+                    : redrawCredits === null
+                      ? t('redraw')
+                      : t('redrawCost', { n: redrawCredits })}
                 </button>
               )}
             </figure>
@@ -281,14 +288,16 @@ export function Storyboard({
       */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-raised px-4 py-3">
         <span className="text-body text-muted">
-          {frames.length} {frames.length === 1 ? 'scene' : 'scenes'}
+          {t(frames.length === 1 ? 'sceneCount' : 'scenesCount', { n: frames.length })}
           {' · '}
           <span className="font-semibold font-mono tabular-nums text-ink">
-            {videoSeconds ?? frames.length * SECONDS_PER_SCENE}s of video
+            {t('secondsOfVideo', { n: videoSeconds ?? frames.length * SECONDS_PER_SCENE })}
           </span>
         </span>
         <Button onClick={onCommit} disabled={committed}>
-          {committed ? 'Filming…' : `Film ${frames.length === 1 ? 'this scene' : 'these scenes'}`}
+          {committed
+            ? t('filming')
+            : t(frames.length === 1 ? 'filmThisScene' : 'filmTheseScenes')}
         </Button>
       </div>
     </div>
@@ -323,6 +332,7 @@ export function VideoOutput({
   refilmSeconds?: number | null;
   refilming?: string | null;
 }) {
+  const t = useT(outputViewMessages);
   return (
     <div className="flex flex-col gap-3">
       <figure className="overflow-hidden rounded-xl border border-line bg-raised">
@@ -335,17 +345,17 @@ export function VideoOutput({
         />
         <figcaption className="flex items-center justify-between px-3 py-2 text-[11px] text-muted">
           <span className="font-mono tabular-nums">
-            {width > 0 ? `${width} x ${height}` : 'Reel'} · no voiceover or captions yet
+            {width > 0 ? `${width} x ${height}` : t('reel')} · {t('noVoiceover')}
           </span>
           <span className="flex items-center gap-3">
             {/* No "Use in a post" here: the Instagram and LinkedIn adapters post images, so a
               reel cannot be published from the product yet (WP29, WP30). Saying so is better
               than a button that refuses. */}
-            <span title="The publishers post images; video publishing is not built yet">
-              Download to post it
+            <span title={t('videoPublishNote')}>
+              {t('downloadToPost')}
             </span>
             <a href={url} target="_blank" rel="noreferrer" className="hover:text-ink">
-              Open
+              {t('open')}
             </a>
           </span>
         </figcaption>
@@ -359,9 +369,9 @@ export function VideoOutput({
       {scenes.length > 0 && onRefilm ? (
         <section className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-4">
           <header className="flex items-baseline justify-between gap-3">
-            <h3 className="text-label font-medium uppercase tracking-wide text-muted">Scenes</h3>
+            <h3 className="text-label font-medium uppercase tracking-wide text-muted">{t('scenes')}</h3>
             <span className="text-caption text-faint">
-              {refilmSeconds ? `${refilmSeconds}s to film one again` : 'One at a time'}
+              {refilmSeconds ? t('refilmCost', { n: refilmSeconds }) : t('oneAtATime')}
             </span>
           </header>
           <ol className="flex flex-col gap-2">
@@ -378,8 +388,9 @@ export function VideoOutput({
                   {scene.regeneratedCount > 0 ? (
                     <span className="text-faint">
                       {' · '}
-                      filmed again {scene.regeneratedCount}{' '}
-                      {scene.regeneratedCount === 1 ? 'time' : 'times'}
+                      {t(scene.regeneratedCount === 1 ? 'filmedAgainOnce' : 'filmedAgainTimes', {
+                        n: scene.regeneratedCount,
+                      })}
                     </span>
                   ) : null}
                 </p>
@@ -389,7 +400,7 @@ export function VideoOutput({
                   onClick={() => onRefilm(scene.id)}
                   className="tap-target h-9 shrink-0 cursor-pointer rounded-lg border border-line px-2.5 text-caption text-muted transition duration-base ease-standard hover:border-faint hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {refilming === scene.id ? 'Filming…' : 'Film again'}
+                  {refilming === scene.id ? t('filming') : t('filmAgain')}
                 </button>
               </li>
             ))}
@@ -427,6 +438,7 @@ export function ImageOutput({
   brandColours: string[];
   rendition: Rendition | null;
 }) {
+  const t = useT(outputViewMessages);
   const [layer, setLayer] = useState(rendition);
   const [editing, setEditing] = useState(false);
   const shown = layer?.url ?? url;
@@ -464,16 +476,16 @@ export function ImageOutput({
       )}
       <figcaption className="flex items-center justify-between gap-3 px-3 py-2 text-[11px] text-muted">
         <span className="font-mono tabular-nums">
-          {width > 0 ? `${width} x ${height}` : 'Image'}
+          {width > 0 ? `${width} x ${height}` : t('image')}
         </span>
         <span className="flex items-center gap-3">
           {editing ? null : (
             <button type="button" onClick={() => setEditing(true)} className="hover:text-ink">
-              {layer ? 'Edit the text' : 'Add text'}
+              {layer ? t('editText') : t('addText')}
             </button>
           )}
           <a href={shown} target="_blank" rel="noreferrer" className="hover:text-ink">
-            Open
+            {t('open')}
           </a>
           {/* The way out of the Studio (WP33): the picture is copied into a post with its
               platform frames, so nothing has to be downloaded and uploaded again. */}
@@ -481,7 +493,7 @@ export function ImageOutput({
             href={`/w/${workspaceId}/compose?output=${outputId}`}
             className="font-medium text-accent hover:underline"
           >
-            Use in a post
+            {t('useInPost')}
           </Link>
         </span>
       </figcaption>
@@ -508,6 +520,7 @@ function CaptionCard({
   locked: boolean;
   accept?: Accept;
 }) {
+  const t = useT(outputViewMessages);
   const [text, setText] = useState(initial);
   return (
     <div className="rounded-xl border border-line bg-raised px-4 py-3">
@@ -520,7 +533,7 @@ function CaptionCard({
               onClick={() => setText(initial)}
               className="rounded-lg border border-line px-2.5 py-1 text-xs text-muted transition hover:text-ink"
             >
-              Reset
+              {t('reset')}
             </button>
           )}
           <CopyButton text={text} locked={locked} accept={accept} />
@@ -530,7 +543,7 @@ function CaptionCard({
         value={text}
         onChange={(event) => setText(event.target.value)}
         rows={Math.min(12, Math.max(3, Math.ceil(text.length / 60)))}
-        aria-label={`${label} caption`}
+        aria-label={t('captionAria', { label })}
         className={cx(
           'mt-2 w-full resize-y rounded-lg border border-transparent bg-transparent text-[15px] leading-7 text-ink outline-none transition focus:border-line focus:bg-surface focus:px-3 focus:py-2',
           locked && 'opacity-80',
@@ -547,6 +560,8 @@ function CaptionCard({
  * is ever recorded.
  */
 function ScriptMeter({ text, targetSeconds }: { text: string; targetSeconds?: number | null }) {
+  const t = useT(outputViewMessages);
+  const tag = useLanguageTag();
   const spoken = words(text);
   const seconds = Math.round(spoken / WORDS_PER_SECOND);
   // A tenth either way of the requested length still reads as the length asked for.
@@ -555,13 +570,13 @@ function ScriptMeter({ text, targetSeconds }: { text: string; targetSeconds?: nu
   return (
     <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
       <span className="font-mono tabular-nums">
-        {spoken.toLocaleString('en-IN')} words, about {seconds}s spoken
+        {t('spoken', { words: spoken.toLocaleString(tag), n: seconds })}
       </span>
       {targetSeconds ? (
         <span
           className={cx('font-mono tabular-nums', over || under ? 'text-accent' : 'text-muted')}
         >
-          {over ? 'longer than' : under ? 'shorter than' : 'as asked:'} {targetSeconds}s
+          {t(over ? 'longerThan' : under ? 'shorterThan' : 'asAsked', { n: targetSeconds })}
         </span>
       ) : null}
     </p>
@@ -595,6 +610,7 @@ export function OutputView({
   workspaceId?: string;
   outputId?: string;
 }) {
+  const t = useT(outputViewMessages);
   const data = parse(text);
   // One piece of a set, measured against the piece the engine wrote rather than the whole.
   const acceptOf = (generated: string): Accept | undefined =>
@@ -608,8 +624,8 @@ export function OutputView({
     return (
       <div className="flex flex-col gap-3">
         {[
-          ['Hooks', list(hooks)],
-          ['Titles', list(titles)],
+          [t('hooks'), list(hooks)],
+          [t('titles'), list(titles)],
         ].map(([title, items]) =>
           (items as string[]).length > 0 ? (
             <div key={title as string} className="flex flex-col gap-2">
@@ -661,7 +677,7 @@ export function OutputView({
   // Scripts, and anything that did not come back in the expected shape: shown as written.
   return (
     <Block
-      title={kind === 'script' ? 'Script' : undefined}
+      title={kind === 'script' ? t('script') : undefined}
       text={text}
       locked={locked}
       accept={acceptOf(text)}

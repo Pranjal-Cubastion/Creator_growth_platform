@@ -6,7 +6,9 @@ import { Avatar, Badge, cx } from '@cgp/ui';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 import { artStyle } from '@/lib/art';
-import { COMING_BACK, IN_FLIGHT, NEEDS_YOU, STATUS_BADGE, STATUS_SHORT } from '@/lib/post-status';
+import { useLanguageTag, useT } from '@/i18n/client';
+import { COMING_BACK, IN_FLIGHT, NEEDS_YOU, STATUS_BADGE } from '@/lib/post-status';
+import { weekCalendarMessages } from './week-calendar.messages';
 
 // Calendar week view (S-07, WP34), styled after a scheduling board: channels and settings on
 // the left, the week as a time grid on the right, one card per post. The posts are the
@@ -72,6 +74,7 @@ function Section({
 
 /** One chip per target: which platform, and where that platform's copy got to. */
 function TargetChips({ post }: { post: CalendarPost }) {
+  const t = useT(weekCalendarMessages);
   return (
     <div className="flex flex-wrap items-center gap-1">
       {post.targets.map((target) => (
@@ -82,7 +85,7 @@ function TargetChips({ post }: { post: CalendarPost }) {
           className="px-1.5"
         >
           <span title={`${NAMES[target.platform]} · ${target.account}`}>
-            {STATUS_SHORT[target.status]}
+            {t(`short_${target.status}`)}
           </span>
         </Badge>
       ))}
@@ -103,6 +106,8 @@ export function WeekCalendar({
   accounts: Account[];
   art: string[];
 }) {
+  const t = useT(weekCalendarMessages);
+  const tag = useLanguageTag();
   const [weekOffset, setWeekOffset] = useState(0);
   // The week a result belongs to is kept with it, so moving to another week shows that week
   // as loading rather than briefly showing the last one's posts under the new dates.
@@ -120,7 +125,7 @@ export function WeekCalendar({
     return d;
   });
   const today = now.toDateString();
-  const month = monday.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  const month = monday.toLocaleDateString(tag, { month: 'long', year: 'numeric' });
 
   const from = monday.toISOString();
   const to = nextMonday.toISOString();
@@ -166,9 +171,9 @@ export function WeekCalendar({
 
   const settled = (posts ?? []).flatMap((p) => p.targets);
   const summary = [
-    { label: 'Scheduled', count: settled.filter((t) => IN_FLIGHT.has(t.status)).length },
-    { label: 'Published', count: settled.filter((t) => t.status === 'published').length },
-    { label: 'Need you', count: settled.filter((t) => NEEDS_YOU.has(t.status)).length },
+    { label: t('sumScheduled'), count: settled.filter((t) => IN_FLIGHT.has(t.status)).length },
+    { label: t('sumPublished'), count: settled.filter((t) => t.status === 'published').length },
+    { label: t('sumNeedYou'), count: settled.filter((t) => NEEDS_YOU.has(t.status)).length },
   ];
 
   /** Where an empty slot sends you: the composer, with that time already filled in. */
@@ -185,13 +190,13 @@ export function WeekCalendar({
         <h1 className="text-display font-display font-semibold text-ink">{workspaceName}</h1>
 
         <Section
-          title="Channels"
+          title={t('channels')}
           action={
             <Link
               href={`/w/${workspaceId}/accounts`}
               className="tap-target text-xs text-accent hover:underline"
             >
-              Manage
+              {t('manage')}
             </Link>
           }
         >
@@ -210,17 +215,17 @@ export function WeekCalendar({
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted">No channels connected yet.</p>
+            <p className="text-sm text-muted">{t('noChannels')}</p>
           )}
           <Link
             href={`/w/${workspaceId}/accounts`}
             className="flex h-11 items-center justify-center gap-2 rounded-xl border border-dashed border-line text-sm text-ink transition hover:border-faint hover:bg-raised"
           >
-            Add new channel <span aria-hidden>+</span>
+            {t('addChannel')} <span aria-hidden>+</span>
           </Link>
         </Section>
 
-        <Section title="This week">
+        <Section title={t('thisWeek')}>
           <div className="grid grid-cols-3 gap-2">
             {summary.map(({ label, count }) => (
               <div
@@ -238,17 +243,16 @@ export function WeekCalendar({
             href={`/w/${workspaceId}/compose`}
             className="flex h-11 items-center justify-center rounded-xl bg-accent text-sm font-medium text-accent-ink transition hover:opacity-90"
           >
-            Write a post
+            {t('writePost')}
           </Link>
         </Section>
 
-        <Section title="Time zone">
+        <Section title={t('timeZone')}>
           <div className="flex h-11 items-center justify-between rounded-xl border border-line bg-raised px-4 text-sm text-ink">
-            {timezone} · Workspace
+            {timezone} · {t('workspace')}
           </div>
           <p className="text-xs leading-5 text-muted">
-            The grid is drawn in this browser&rsquo;s own clock. A scheduled post goes out within a
-            minute of its time.
+            {t('clockNote')}
           </p>
         </Section>
       </aside>
@@ -262,7 +266,7 @@ export function WeekCalendar({
           <div className="flex rounded-xl border border-line bg-raised p-0.5">
             <button
               type="button"
-              aria-label="Previous week"
+              aria-label={t('previousWeek')}
               onClick={() => setWeekOffset((w) => w - 1)}
               className="grid size-11 place-items-center rounded-lg text-muted hover:bg-surface hover:text-ink"
             >
@@ -273,11 +277,11 @@ export function WeekCalendar({
               onClick={() => setWeekOffset(0)}
               className="h-11 rounded-lg px-3 text-sm text-muted hover:bg-surface hover:text-ink"
             >
-              Today
+              {t('today')}
             </button>
             <button
               type="button"
-              aria-label="Next week"
+              aria-label={t('nextWeek')}
               onClick={() => setWeekOffset((w) => w + 1)}
               className="grid size-11 place-items-center rounded-lg text-muted hover:bg-surface hover:text-ink"
             >
@@ -286,12 +290,14 @@ export function WeekCalendar({
           </div>
           <span className="ml-auto text-xs text-muted" aria-live="polite">
             {failed
-              ? 'Could not load this week'
+              ? t('loadFailed')
               : posts === null
-                ? 'Loading…'
+                ? t('loading')
                 : posts.length === 0
-                  ? 'Nothing scheduled — pick a slot'
-                  : `${posts.length} post${posts.length === 1 ? '' : 's'}`}
+                  ? t('nothingScheduled')
+                  : posts.length === 1
+                    ? t('onePost')
+                    : t('posts', { n: posts.length })}
           </span>
         </header>
 
@@ -313,7 +319,7 @@ export function WeekCalendar({
                       {d.getDate()}
                     </span>
                     <span className={cx('text-xs', isToday ? 'text-accent' : 'text-muted')}>
-                      {d.toLocaleDateString('en-IN', { weekday: 'short' })}
+                      {d.toLocaleDateString(tag, { weekday: 'short' })}
                     </span>
                   </div>
                 );
@@ -359,11 +365,14 @@ export function WeekCalendar({
                         <Link
                           key={h}
                           href={slotHref(d, h)}
-                          aria-label={`Write a post for ${d.toLocaleDateString('en-IN', {
-                            weekday: 'long',
-                            day: 'numeric',
-                            month: 'short',
-                          })} at ${hhmm(h)}`}
+                          aria-label={t('writePostAt', {
+                            day: d.toLocaleDateString(tag, {
+                              weekday: 'long',
+                              day: 'numeric',
+                              month: 'short',
+                            }),
+                            time: hhmm(h),
+                          })}
                           className={cx(
                             'group absolute inset-x-2 grid place-items-center rounded-xl border border-dashed border-transparent transition',
                             at > now
@@ -421,7 +430,7 @@ export function WeekCalendar({
                                     : 'bg-bad/80 text-white',
                                 )}
                               >
-                                {post.render === 'rendering' ? 'Rendering…' : 'Render failed'}
+                                {post.render === 'rendering' ? t('rendering') : t('renderFailed')}
                               </span>
                             ) : null}
                             {account ? (
@@ -437,7 +446,7 @@ export function WeekCalendar({
                                   </span>
                                   <span className="block truncate text-[10px] text-white/70">
                                     {post.targets.length > 1
-                                      ? `${post.targets.length} accounts`
+                                      ? t('accounts', { n: post.targets.length })
                                       : NAMES[account.platform]}
                                   </span>
                                 </span>
@@ -446,7 +455,7 @@ export function WeekCalendar({
                           </div>
                           <div className="flex flex-col gap-2 px-3 pb-3 pt-1">
                             <p className="truncate text-[13px] text-ink" title={post.text}>
-                              {post.text || 'No caption'}
+                              {post.text || t('noCaption')}
                             </p>
                             <TargetChips post={post} />
                           </div>

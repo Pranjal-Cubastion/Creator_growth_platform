@@ -296,6 +296,17 @@ export const VOICE_MODELS = {
     usdPerMillionChars: 30,
     capability: { timepoints: false, languages: ['en-IN'] },
   },
+  /**
+   * The Mandarin voice for Simplified Chinese content (docs/i18n.md): the same Chirp 3 HD tier
+   * and the same speaker as the English one, so a workspace that switches language keeps the
+   * same cinematic sound, timed the same per-segment way.
+   */
+  'chirp3-hd-cmn-cn': {
+    name: 'cmn-CN-Chirp3-HD-Achernar',
+    language: 'cmn-CN',
+    usdPerMillionChars: 30,
+    capability: { timepoints: false, languages: ['cmn-CN'] },
+  },
 } as const satisfies Record<string, VoiceModel>;
 
 export type VoiceModelKey = keyof typeof VOICE_MODELS;

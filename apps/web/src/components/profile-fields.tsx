@@ -2,6 +2,8 @@
 
 import { cx } from '@cgp/ui';
 import { useRef, useState, type KeyboardEvent } from 'react';
+import { useT } from '@/i18n/client';
+import { optionLabel, profileFieldsMessages, profileOptionMessages } from './profile-fields.messages';
 
 // Answer controls shared by onboarding and the profile editor: suggestions as chips, with free
 // text always allowed, because no list of options fits every creator.
@@ -36,6 +38,7 @@ export function ChoiceField({
   /** What the control is for. A placeholder is not a label: it leaves once typing starts. */
   label: string;
 }) {
+  const tOption = useT(profileOptionMessages);
   const custom = value !== '' && !options.some((o) => same(o, value));
   return (
     <div className="flex flex-col gap-3">
@@ -48,7 +51,7 @@ export function ChoiceField({
             onClick={() => onChange(same(value, option) ? '' : option)}
             className={chipClass(same(value, option))}
           >
-            {option}
+            {optionLabel(tOption, option)}
           </button>
         ))}
       </div>
@@ -82,6 +85,8 @@ export function TagsField({
   label: string;
 }) {
   const [draft, setDraft] = useState('');
+  const t = useT(profileFieldsMessages);
+  const tOption = useT(profileOptionMessages);
   const box = useRef<HTMLInputElement>(null);
   const full = value.length >= max;
 
@@ -123,7 +128,7 @@ export function TagsField({
               disabled={full && !has(option)}
               className={cx(chipClass(has(option)), 'disabled:opacity-40')}
             >
-              {option}
+              {optionLabel(tOption, option)}
             </button>
           ))}
         </div>
@@ -143,7 +148,7 @@ export function TagsField({
             {tag}
             <button
               type="button"
-              aria-label={`Remove ${tag}`}
+              aria-label={t('removeTag', { tag })}
               onClick={() => onChange(value.filter((v) => v !== tag))}
               className="tap-target grid size-5 cursor-pointer place-items-center rounded-full text-muted hover:bg-raised hover:text-ink"
             >
@@ -161,14 +166,14 @@ export function TagsField({
             setDraft('');
           }}
           disabled={full}
-          placeholder={full ? `That's the most (${max})` : placeholder}
+          placeholder={full ? t('full', { max }) : placeholder}
           aria-label={label}
           maxLength={40}
           className="h-8 min-w-40 flex-1 bg-transparent px-2 text-sm text-ink outline-none placeholder:text-faint disabled:cursor-not-allowed"
         />
       </div>
       <p className="text-xs text-muted">
-        {value.length} of {max}. Press Enter to add your own.
+        {t('count', { n: value.length, max })}
       </p>
     </div>
   );
@@ -190,6 +195,7 @@ export function TextField({
   /** What the control is for. A placeholder is not a label: it leaves once typing starts. */
   label: string;
 }) {
+  const t = useT(profileFieldsMessages);
   return (
     <div className="flex flex-col gap-3">
       <textarea
@@ -203,7 +209,7 @@ export function TextField({
       />
       {examples.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-muted">For example:</span>
+          <span className="text-xs text-muted">{t('forExample')}</span>
           {examples.map((example) => (
             <button
               key={example}
@@ -216,6 +222,42 @@ export function TextField({
           ))}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * The content language: what generated scripts, captions and narration are written in. Each
+ * language is named in itself, as language pickers do, so it reads the same in either UI.
+ */
+const CONTENT_LANGUAGES = [
+  { value: 'en', label: 'English' },
+  { value: 'zh', label: '简体中文' },
+] as const;
+
+export function LanguageField({
+  value,
+  onChange,
+  label,
+}: {
+  value: 'en' | 'zh';
+  onChange: (value: 'en' | 'zh') => void;
+  label: string;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
+      {CONTENT_LANGUAGES.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={value === option.value}
+          onClick={() => onChange(option.value)}
+          className={chipClass(value === option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
     </div>
   );
 }

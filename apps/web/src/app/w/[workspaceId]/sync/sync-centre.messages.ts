@@ -1,0 +1,66 @@
+import { defineMessages } from '@/i18n/define';
+
+export const syncPageMessages = defineMessages(
+  { metaTitle: 'Sync centre' },
+  { metaTitle: '同步中心' },
+);
+
+export const syncCentreMessages = defineMessages(
+  {
+    adviceReauth:
+      'The account needs reconnecting before this can go out. Nothing is retried until it is.',
+    adviceVerify:
+      'The worker stopped during the publish call, so nobody knows whether the post went out. Check the account. It is never retried on its own, because posting twice is worse than posting late.',
+    adviceFailed: 'Not sent, and not coming back on its own.',
+    anyMoment: 'any moment',
+    inSeconds: 'in {n}s',
+    inMinutes: 'in {n} min',
+    atTime: 'at {time}',
+    noCaption: 'No caption',
+    attemptOf: 'Attempt {n} of {max}',
+    lastTried: 'Last tried {time}',
+    tryingAgain: 'Trying again {when}',
+    viewPost: 'View post ↗',
+    title: 'Sync centre',
+    subtitle: 'Every attempt to put a post on a platform, and what the platform said back.',
+    couldNotLoad: 'Could not load',
+    loading: 'Loading…',
+    live: 'Live',
+    nothingYet: 'Nothing has been published from this workspace yet.',
+    writePost: 'Write a post',
+    needsYou: 'Needs you',
+    needsYouHint: 'Nothing moves these without a decision.',
+    inFlight: 'In flight',
+    inFlightHint: 'With the worker now, or coming back on its own.',
+    recent: 'Recent',
+    recentHint: 'Where the last attempts ended.',
+  },
+  {
+    adviceReauth: '需要重新连接该账号后才能发出。在此之前不会重试。',
+    adviceVerify:
+      '发布过程中任务意外中断，无法确定帖子是否已发出。请检查该账号。系统不会自动重试，因为重复发布比延迟发布更糟。',
+    adviceFailed: '未发送，也不会自动重试。',
+    anyMoment: '随时',
+    inSeconds: '{n} 秒后',
+    inMinutes: '{n} 分钟后',
+    atTime: '于 {time}',
+    noCaption: '无文案',
+    attemptOf: '第 {n} 次尝试，共 {max} 次',
+    lastTried: '上次尝试：{time}',
+    tryingAgain: '将在{when}重试',
+    viewPost: '查看帖子 ↗',
+    title: '同步中心',
+    subtitle: '每一次将帖子发布到平台的尝试，以及平台的回复。',
+    couldNotLoad: '加载失败',
+    loading: '加载中…',
+    live: '实时',
+    nothingYet: '此工作区还没有发布过任何内容。',
+    writePost: '写一条帖子',
+    needsYou: '需要你处理',
+    needsYouHint: '这些需要你做出决定才能继续。',
+    inFlight: '进行中',
+    inFlightHint: '正在处理，或稍后会自动重试。',
+    recent: '最近',
+    recentHint: '最近几次尝试的结果。',
+  },
+);

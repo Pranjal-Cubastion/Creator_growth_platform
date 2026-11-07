@@ -3,10 +3,17 @@ import { listAccounts } from '@cgp/core';
 import { findSharedDemoAccount } from '@cgp/db';
 import { Badge, Card, CardHeader } from '@cgp/ui';
 import { Screen } from '@/components/screen';
+import { LANGUAGE_TAG } from '@/i18n/config';
+import type { Translate } from '@/i18n/define';
+import { getLocale, getT } from '@/i18n/server';
 import { getDb, getEnv } from '@/server/runtime';
 import { oauthApp } from '@/server/oauth';
 import { requireWorkspace } from '@/server/session';
+import { accountsMessages } from './accounts.messages';
 import { connectDemoAccountAction } from './actions';
+
+type AccountsKey = keyof (typeof accountsMessages)['en'] & string;
+type AccountsT = Translate<(typeof accountsMessages)['en']>;
 
 const NAMES: Record<TargetPlatform, string> = { instagram: 'Instagram', linkedin: 'LinkedIn' };
 
@@ -15,57 +22,39 @@ const NAMES: Record<TargetPlatform, string> = { instagram: 'Instagram', linkedin
  * honestly"). A creator finding out at publish time that their reel cannot go out is a worse
  * experience than reading it here.
  */
-const LIMITS: Record<TargetPlatform, { can: string; cannot: string; needs: string }> = {
-  instagram: {
-    can: 'Post a single JPEG image with a caption.',
-    cannot: 'Publish reels or carousels from here yet.',
-    needs: 'A Business or Creator account linked to a Facebook Page.',
-  },
-  linkedin: {
-    can: 'Post text, with or without one image.',
-    cannot: 'Publish video from here yet, or post as a company page.',
-    needs: 'A personal LinkedIn account; it posts as you.',
-  },
-};
+const LIMITS: Record<TargetPlatform, { can: AccountsKey; cannot: AccountsKey; needs: AccountsKey }> =
+  {
+    instagram: { can: 'instagramCan', cannot: 'instagramCannot', needs: 'instagramNeeds' },
+    linkedin: { can: 'linkedinCan', cannot: 'linkedinCannot', needs: 'linkedinNeeds' },
+  };
 
 /** What the round trip left in the address bar, in words. */
-const OUTCOMES: Record<string, { tone: 'good' | 'bad'; message: string }> = {
-  connected: { tone: 'good', message: 'Connected. The token is stored encrypted.' },
-  refused: { tone: 'bad', message: 'The permission screen was cancelled, so nothing changed.' },
-  bad_state: {
-    tone: 'bad',
-    message: 'That connect link had expired or did not start here. Try again from this screen.',
-  },
-  not_configured: {
-    tone: 'bad',
-    message: 'This server has no app credentials for that platform yet.',
-  },
-  exchange_failed: {
-    tone: 'bad',
-    message: 'The platform refused to swap the code for a token. Its reason is in the server log.',
-  },
-  demo_connected: {
-    tone: 'good',
-    message:
-      "Connected to the team's demo account. Posts from here really publish and are visible publicly — read the note below before sending anything.",
-  },
-  demo_unavailable: {
-    tone: 'bad',
-    message: 'No demo account is set up for this platform yet.',
-  },
+const OUTCOMES: Record<string, { tone: 'good' | 'bad'; message: AccountsKey }> = {
+  connected: { tone: 'good', message: 'outcomeConnected' },
+  refused: { tone: 'bad', message: 'outcomeRefused' },
+  bad_state: { tone: 'bad', message: 'outcomeBadState' },
+  not_configured: { tone: 'bad', message: 'outcomeNotConfigured' },
+  exchange_failed: { tone: 'bad', message: 'outcomeExchangeFailed' },
+  demo_connected: { tone: 'good', message: 'outcomeDemoConnected' },
+  demo_unavailable: { tone: 'bad', message: 'outcomeDemoUnavailable' },
 };
 
-function expiry(iso: string | null): string {
-  if (!iso) return 'The platform did not say when this expires.';
+function expiry(iso: string | null, t: AccountsT, tag: string): string {
+  if (!iso) return t('expiryUnknown');
   const at = new Date(iso);
   const days = Math.round((at.getTime() - Date.now()) / 86_400_000);
-  const when = at.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  const when = at.toLocaleDateString(tag, { day: 'numeric', month: 'short', year: 'numeric' });
   return days < 0
-    ? `Expired on ${when}. Reconnect before publishing.`
-    : `Expires ${when}, in ${days} day${days === 1 ? '' : 's'}.`;
+    ? t('expired', { when })
+    : days === 1
+      ? t('expiresOne', { when })
+      : t('expires', { when, n: days });
 }
 
-export const metadata = { title: 'Accounts' };
+export async function generateMetadata() {
+  const t = await getT(accountsMessages);
+  return { title: t('metaTitle') };
+}
 
 export default async function AccountsPage({
   params,
@@ -77,6 +66,8 @@ export default async function AccountsPage({
   const { workspaceId } = await params;
   const { connect } = await searchParams;
   await requireWorkspace(workspaceId);
+  const t = await getT(accountsMessages);
+  const tag = LANGUAGE_TAG[await getLocale()];
   const env = getEnv();
   const db = getDb();
   const demoSharing = env.DEMO_ACCOUNT_SHARING === 'on';
@@ -99,7 +90,7 @@ export default async function AccountsPage({
   }));
 
   return (
-    <Screen title="Accounts" description="Connected accounts, their scopes and their limits.">
+    <Screen title={t('title')} description={t('description')}>
       {outcome ? (
         <p
           className={
@@ -108,14 +99,14 @@ export default async function AccountsPage({
               : 'rounded-xl border border-bad/40 bg-bad/5 px-4 py-3 text-sm text-bad'
           }
         >
-          {outcome.message}
+          {t(outcome.message)}
         </p>
       ) : null}
 
       <Card>
         <CardHeader
-          title="Connections"
-          note="Tokens are stored encrypted and never shown, here or anywhere else."
+          title={t('connections')}
+          note={t('connectionsNote')}
         />
         <ul className="flex flex-col gap-3 px-5 py-5">
           {platforms.map(({ platform, account, configured, demoAvailable }) => (
@@ -127,16 +118,16 @@ export default async function AccountsPage({
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-ink">{NAMES[platform]}</p>
                   <p className="truncate text-xs text-faint">
-                    {account ? account.displayName : 'Not connected'}
+                    {account ? account.displayName : t('notConnected')}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
                   {account ? (
                     <Badge tone={account.health === 'ok' ? 'good' : 'bad'}>
-                      {account.health === 'ok' ? 'Connected' : 'Needs attention'}
+                      {account.health === 'ok' ? t('connected') : t('needsAttention')}
                     </Badge>
                   ) : null}
-                  {account?.sharedDemo ? <Badge tone="warn">Team&apos;s demo account</Badge> : null}
+                  {account?.sharedDemo ? <Badge tone="warn">{t('teamDemoBadge')}</Badge> : null}
                   {configured ? (
                     // A plain link, not a fetch: the platform's consent screen is a place the
                     // browser goes, not something this page can do on anyone's behalf.
@@ -144,14 +135,14 @@ export default async function AccountsPage({
                       href={`/api/w/${workspaceId}/accounts/connect/${platform}`}
                       className="inline-flex h-11 items-center rounded-xl bg-accent px-4 text-sm font-medium text-accent-ink transition hover:opacity-90"
                     >
-                      {account ? 'Reconnect' : `Connect ${NAMES[platform]}`}
+                      {account ? t('reconnect') : t('connect', { platform: NAMES[platform] })}
                     </a>
                   ) : (
                     <span
                       className="rounded-xl border border-line px-4 py-2 text-sm text-muted"
-                      title={`Set ${platform.toUpperCase()}_CLIENT_ID and _CLIENT_SECRET on the server`}
+                      title={t('noAppTitle', { prefix: platform.toUpperCase() })}
                     >
-                      No app configured
+                      {t('noApp')}
                     </span>
                   )}
                   {demoAvailable ? (
@@ -165,7 +156,7 @@ export default async function AccountsPage({
                         type="submit"
                         className="inline-flex h-11 cursor-pointer items-center rounded-xl border border-accent/50 px-4 text-sm font-medium text-ink transition hover:border-accent"
                       >
-                        Use the team&apos;s demo account
+                        {t('useDemo')}
                       </button>
                     </form>
                   ) : null}
@@ -174,29 +165,29 @@ export default async function AccountsPage({
 
               {account?.sharedDemo ? (
                 <p className="rounded-lg border border-hot/40 bg-hot/5 px-3 py-2 text-xs leading-5 text-ink">
-                  This is the team&apos;s own {NAMES[platform]} account, shared so a demo can show a
-                  real post going out. <strong>Anything sent from here really publishes</strong> and
-                  is visible to the public under the team&apos;s name — nothing private, nothing you
-                  would not want attached to it. Posting limits and the platform&apos;s daily quota
-                  are shared with everyone else borrowing this account.
+                  {t('demoNoteBefore', { platform: NAMES[platform] })}
+                  <strong>{t('demoNoteStrong')}</strong>
+                  {t('demoNoteAfter')}
                 </p>
               ) : null}
 
               {account ? (
                 <p className="text-xs text-muted">
-                  {expiry(account.tokenExpiresAt)} Scopes:{' '}
-                  <span className="font-mono">{account.scopes?.join(', ') || 'unknown'}</span>
+                  {expiry(account.tokenExpiresAt, t, tag)} {t('scopes')}{' '}
+                  <span className="font-mono">
+                    {account.scopes?.join(', ') || t('scopesUnknown')}
+                  </span>
                 </p>
               ) : null}
 
               {/* A list of what it can and cannot do, named as such, not bullets (WP51). */}
               <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs leading-5">
-                <dt className="text-faint">Can</dt>
-                <dd className="text-muted">{LIMITS[platform].can}</dd>
-                <dt className="text-faint">Cannot</dt>
-                <dd className="text-muted">{LIMITS[platform].cannot}</dd>
-                <dt className="text-faint">Needs</dt>
-                <dd className="text-muted">{LIMITS[platform].needs}</dd>
+                <dt className="text-faint">{t('can')}</dt>
+                <dd className="text-muted">{t(LIMITS[platform].can)}</dd>
+                <dt className="text-faint">{t('cannot')}</dt>
+                <dd className="text-muted">{t(LIMITS[platform].cannot)}</dd>
+                <dt className="text-faint">{t('needs')}</dt>
+                <dd className="text-muted">{t(LIMITS[platform].needs)}</dd>
               </dl>
             </li>
           ))}

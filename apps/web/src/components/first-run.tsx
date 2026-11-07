@@ -4,6 +4,8 @@ import type { FirstRunKey, FirstRunState } from '@cgp/core';
 import { Badge, ChevronDownIcon, cx, Progress } from '@cgp/ui';
 import Link from 'next/link';
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
+import { useT } from '@/i18n/client';
+import { firstRunMessages } from './first-run.messages';
 
 /**
  * The thread through first run (WP48).
@@ -83,6 +85,7 @@ export function FirstRun({
   }, [raw]);
 
   const [expanded, setExpanded] = useState(false);
+  const t = useT(firstRunMessages);
 
   if (state.complete) return null;
 
@@ -115,7 +118,7 @@ export function FirstRun({
         <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <span className="flex items-center gap-1.5">
             <h2 id="first-run-heading" className="text-subtitle font-semibold text-ink">
-              Getting started
+              {t('heading')}
             </h2>
             <ChevronDownIcon
               aria-hidden
@@ -126,11 +129,11 @@ export function FirstRun({
             />
           </span>
           <span className="text-caption font-mono tabular-nums text-muted">
-            {state.done} of {state.total} done
+            {t('progress', { done: state.done, total: state.total })}
           </span>
         </span>
 
-        <Progress label="Setup progress" value={state.done} max={state.total} />
+        <Progress label={t('progressLabel')} value={state.done} max={state.total} />
       </button>
 
       <ol id="first-run-steps" hidden={!expanded} className="flex flex-col">
@@ -154,26 +157,26 @@ export function FirstRun({
                       step.done ? 'text-muted line-through decoration-line' : 'text-ink',
                     )}
                   >
-                    {step.title}
+                    {t(`${step.key}Title`)}
                   </h3>
-                  {step.required && !step.done ? <Badge tone="warn">Required</Badge> : null}
-                  {putOff ? <Badge tone="neutral">Not now</Badge> : null}
+                  {step.required && !step.done ? <Badge tone="warn">{t('required')}</Badge> : null}
+                  {putOff ? <Badge tone="neutral">{t('notNow')}</Badge> : null}
                 </div>
 
-                {step.done ? null : <p className="mt-1 text-caption text-muted">{step.what}</p>}
+                {step.done ? null : <p className="mt-1 text-caption text-muted">{t(`${step.key}What`)}</p>}
 
                 {isOffered ? (
                   <>
                     {/* The price of leaving it, next to the button that leaves it. */}
                     <p className="mt-3 rounded-lg border border-accent/30 bg-accent/5 px-3 py-2 text-caption text-ink">
-                      {step.breaks}
+                      {t(`${step.key}Breaks`)}
                     </p>
                     <div className="mt-3 flex flex-wrap items-center gap-3">
                       <Link
                         href={`${base}${step.path}`}
                         className="inline-flex h-11 items-center rounded-xl bg-accent px-5 text-body font-medium text-accent-ink transition duration-base ease-standard hover:opacity-90"
                       >
-                        {step.cta}
+                        {t(`${step.key}Cta`)}
                       </Link>
                       {step.required ? null : (
                         <button
@@ -181,7 +184,7 @@ export function FirstRun({
                           onClick={() => notNow(step.key)}
                           className="cursor-pointer rounded-lg px-2 py-1 text-body text-muted transition duration-base ease-standard hover:text-ink"
                         >
-                          Not now
+                          {t('notNow')}
                         </button>
                       )}
                     </div>
@@ -194,7 +197,7 @@ export function FirstRun({
                     onClick={() => undo(step.key)}
                     className="mt-2 cursor-pointer rounded-lg text-caption text-accent hover:underline"
                   >
-                    Do it now
+                    {t('doItNow')}
                   </button>
                 ) : null}
               </div>

@@ -56,6 +56,20 @@ export async function renameStoryboard(
   await scoped(db, workspaceId).update(storyboards, { name }, (t, op) => op.eq(t.id, storyboardId));
 }
 
+/** The overall story, given as context to every scene's own prompt (WP70). */
+export async function setBoardScript(
+  db: Database,
+  workspaceId: string,
+  storyboardId: string,
+  baseScript: string,
+): Promise<void> {
+  await scoped(db, workspaceId).update(
+    storyboards,
+    { baseScript: baseScript.trim() || null },
+    (t, op) => op.eq(t.id, storyboardId),
+  );
+}
+
 export async function deleteStoryboard(
   db: Database,
   workspaceId: string,
@@ -69,15 +83,31 @@ export async function addScene(
   db: Database,
   workspaceId: string,
   storyboardId: string,
+  initial?: { prompt?: string; references?: StoryboardSceneRow['references'] },
 ): Promise<StoryboardSceneRow> {
   const ws = scoped(db, workspaceId);
   const existing = await ws.select(storyboardScenes, {
     where: (t, op) => op.eq(t.storyboardId, storyboardId),
   });
   const nextIndex = existing.reduce((max, s) => Math.max(max, s.index), -1) + 1;
-  const [row] = await ws.insert(storyboardScenes, { storyboardId, index: nextIndex });
+  const [row] = await ws.insert(storyboardScenes, {
+    storyboardId,
+    index: nextIndex,
+    prompt: initial?.prompt ?? '',
+    ...(initial?.references ? { references: initial.references } : {}),
+  });
   if (!row) throw new Error('Scene insert returned no row');
   return row;
+}
+
+export async function clearStoryboardScenes(
+  db: Database,
+  workspaceId: string,
+  storyboardId: string,
+): Promise<void> {
+  await scoped(db, workspaceId).delete(storyboardScenes, (t, op) =>
+    op.eq(t.storyboardId, storyboardId),
+  );
 }
 
 export async function updateScene(
@@ -89,12 +119,23 @@ export async function updateScene(
   await scoped(db, workspaceId).update(storyboardScenes, set, (t, op) => op.eq(t.id, sceneId));
 }
 
+/** Deletes a scene and closes the gap it leaves, so "Scene N" labels (scene.index + 1) stay
+ *  contiguous and the next scene added picks up right after the last one, not after a hole. */
 export async function removeScene(
   db: Database,
   workspaceId: string,
   sceneId: string,
 ): Promise<void> {
-  await scoped(db, workspaceId).delete(storyboardScenes, (t, op) => op.eq(t.id, sceneId));
+  const ws = scoped(db, workspaceId);
+  const [removed] = await ws.select(storyboardScenes, { where: (t, op) => op.eq(t.id, sceneId) });
+  await ws.delete(storyboardScenes, (t, op) => op.eq(t.id, sceneId));
+  if (!removed) return;
+  const after = await ws.select(storyboardScenes, {
+    where: (t, op) => op.and(op.eq(t.storyboardId, removed.storyboardId), op.gt(t.index, removed.index)),
+  });
+  for (const scene of after) {
+    await ws.update(storyboardScenes, { index: scene.index - 1 }, (t, op) => op.eq(t.id, scene.id));
+  }
 }
 
 export async function setSceneJob(
@@ -139,6 +180,7 @@ export async function setSceneUploadedClip(
       videoDurationSeconds: clip.durationSeconds,
       outputId: null,
       jobId: null,
+      lastFrameKey: null,
       status: 'complete',
       error: null,
     },
@@ -146,31 +188,7 @@ export async function setSceneUploadedClip(
   );
 }
 
-/** A still the creator uploaded directly, held for `durationSeconds` in the final video rather
- *  than animated — distinct from a reference image, which stays in `references` for Omni to
- *  animate from (WP69). No outputId: nothing was generated. */
-export async function setSceneUploadedImage(
-  db: Database,
-  workspaceId: string,
-  sceneId: string,
-  image: { imageUrl: string; durationSeconds: number },
-): Promise<void> {
-  await scoped(db, workspaceId).update(
-    storyboardScenes,
-    {
-      imageUrl: image.imageUrl,
-      videoUrl: null,
-      videoDurationSeconds: image.durationSeconds,
-      outputId: null,
-      jobId: null,
-      status: 'complete',
-      error: null,
-    },
-    (t, op) => op.eq(t.id, sceneId),
-  );
-}
-
-/** Removes an uploaded clip or image, back to a blank scene a prompt can fill in (WP68/WP69). */
+/** Removes an uploaded clip, back to a blank scene a prompt can fill in (WP68). */
 export async function clearSceneClip(
   db: Database,
   workspaceId: string,
@@ -180,14 +198,28 @@ export async function clearSceneClip(
     storyboardScenes,
     {
       videoUrl: null,
-      imageUrl: null,
       videoDurationSeconds: null,
       outputId: null,
       jobId: null,
+      lastFrameKey: null,
       status: 'draft',
       error: null,
     },
     (t, op) => op.eq(t.id, sceneId),
+  );
+}
+
+/** The still this scene's clip ends on (WP71), saved by the worker right after filming so the
+ *  next scene's generation can be given it as a reference. Best-effort: a scene whose frame
+ *  could not be saved still completes, it just won't anchor the scene after it. */
+export async function setSceneLastFrame(
+  db: Database,
+  workspaceId: string,
+  sceneId: string,
+  lastFrameKey: string,
+): Promise<void> {
+  await scoped(db, workspaceId).update(storyboardScenes, { lastFrameKey }, (t, op) =>
+    op.eq(t.id, sceneId),
   );
 }
 

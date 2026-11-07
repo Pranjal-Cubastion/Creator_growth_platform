@@ -1,14 +1,23 @@
 import { BRAND_FONTS, brandKitHistory, PROFILE_OPTIONS, profileHistory } from '@cgp/core';
 import { Card, CardBody, CardHeader, EmptyState } from '@cgp/ui';
 import Link from 'next/link';
+import {
+  changeLabel,
+  optionLabel,
+  profileChangeMessages,
+  profileOptionMessages,
+} from '@/components/profile-fields.messages';
 import { Screen } from '@/components/screen';
+import { LANGUAGE_TAG } from '@/i18n/config';
+import { getLocale, getT } from '@/i18n/server';
 import { getDb } from '@/server/runtime';
 import { requireWorkspace } from '@/server/session';
 import { BrandKitEditor } from './brand-kit-editor';
+import { brandPageMessages } from './page.messages';
 import { ProfileEditor } from './profile-editor';
 
-function when(iso: string, timezone: string) {
-  return new Intl.DateTimeFormat('en-IN', {
+function when(iso: string, timezone: string, tag: string) {
+  return new Intl.DateTimeFormat(tag, {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
@@ -17,7 +26,10 @@ function when(iso: string, timezone: string) {
   }).format(new Date(iso));
 }
 
-export const metadata = { title: 'Brand' };
+export async function generateMetadata() {
+  const t = await getT(brandPageMessages);
+  return { title: t('metaTitle') };
+}
 
 export default async function BrandPage({
   params,
@@ -36,34 +48,39 @@ export default async function BrandPage({
   const [kit] = kits;
   const [latest] = history;
   const onboarding = `/w/${workspaceId}/onboarding`;
+  const locale = await getLocale();
+  const tag = LANGUAGE_TAG[locale];
+  const t = await getT(brandPageMessages);
+  const tChange = await getT(profileChangeMessages);
+  const tOption = await getT(profileOptionMessages);
+  const join = (list: string[]) => list.join(t('listJoin'));
+  const options = (list: string[]) => join(list.map((v) => optionLabel(tOption, v)));
+  const changes = (list: string[]) => join(list.map((c) => changeLabel(tChange, c)));
 
   return (
-    <Screen
-      title="Brand"
-      description="How your content should sound, and what it should look like."
-    >
+    <Screen title={t('title')} description={t('description')}>
       {saved && latest ? (
         <p className="rounded-xl border border-good/40 bg-good/10 px-4 py-3 text-sm text-ink">
-          Profile saved as version {latest.version}. Every generation now uses it.
+          {t('profileSaved', { version: latest.version })}
         </p>
       ) : null}
       {kitSaved && kit ? (
         <p className="rounded-xl border border-good/40 bg-good/10 px-4 py-3 text-sm text-ink">
-          Brand kit saved as version {kit.version}. Every generation now uses it.
+          {t('kitSaved', { version: kit.version })}
         </p>
       ) : null}
 
       {!latest ? (
         <Card>
           <EmptyState
-            title="No profile yet"
-            description="Eight quick questions about what you make and how it should sound. Nothing can be generated until they are answered."
+            title={t('noProfileTitle')}
+            description={t('noProfileBody')}
             action={
               <Link
                 href={onboarding}
                 className="inline-flex h-11 items-center rounded-xl bg-accent px-5 text-sm font-medium text-accent-ink"
               >
-                Set up your profile
+                {t('setUpProfile')}
               </Link>
             }
           />
@@ -72,11 +89,11 @@ export default async function BrandPage({
         <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_340px]">
           <Card>
             <CardHeader
-              title={`Profile · version ${latest.version}`}
-              note="Corrections are saved as a new version; older versions stay, because past posts point at them."
+              title={t('profileVersion', { version: latest.version })}
+              note={t('profileNote')}
               action={
                 <Link href={onboarding} className="tap-target text-xs text-muted hover:text-ink">
-                  Walk through the questions again
+                  {t('walkAgain')}
                 </Link>
               }
             />
@@ -93,7 +110,7 @@ export default async function BrandPage({
           </Card>
 
           <Card>
-            <CardHeader title="Version history" note="Newest first." />
+            <CardHeader title={t('versionHistory')} note={t('newestFirst')} />
             <CardBody>
               <ol className="flex flex-col gap-2">
                 {history.map((entry, i) => (
@@ -102,30 +119,34 @@ export default async function BrandPage({
                       <summary className="flex cursor-pointer list-none items-start justify-between gap-3">
                         <span>
                           <span className="text-sm font-medium text-ink">
-                            Version {entry.version}
+                            {t('version', { version: entry.version })}
                           </span>
                           {i === 0 ? (
                             <span className="ml-2 rounded-full bg-accent/15 px-2 py-0.5 text-[11px] text-accent">
-                              In use
+                              {t('inUse')}
                             </span>
                           ) : null}
                           <span className="mt-0.5 block text-xs text-muted">
-                            {entry.changes.join(', ')}
+                            {changes(entry.changes)}
                           </span>
                         </span>
                         <span className="shrink-0 text-xs text-muted">
-                          {when(entry.createdAt, workspace.timezone)}
+                          {when(entry.createdAt, workspace.timezone, tag)}
                         </span>
                       </summary>
                       <dl className="mt-3 grid gap-1.5 border-t border-line pt-3 text-xs">
-                        <Row label="Makes" value={entry.profile.contentTypes.join(', ')} />
-                        <Row label="Posts to" value={entry.profile.platforms.join(', ')} />
-                        <Row label="Who" value={entry.profile.teamShape} />
-                        <Row label="Pillars" value={entry.profile.pillars.join(', ')} />
-                        <Row label="Goal" value={entry.profile.goal90d} />
-                        <Row label="Cadence" value={entry.profile.cadence} />
-                        <Row label="Tone" value={entry.profile.tone} />
-                        <Row label="Avoid" value={entry.profile.prohibitedWords.join(', ')} />
+                        <Row label={t('rowMakes')} value={options(entry.profile.contentTypes)} />
+                        <Row label={t('rowPostsTo')} value={join(entry.profile.platforms.map(platformName))} />
+                        <Row label={t('rowWho')} value={optionLabel(tOption, entry.profile.teamShape)} />
+                        <Row label={t('rowPillars')} value={join(entry.profile.pillars)} />
+                        <Row label={t('rowGoal')} value={entry.profile.goal90d} />
+                        <Row label={t('rowCadence')} value={optionLabel(tOption, entry.profile.cadence)} />
+                        <Row label={t('rowTone')} value={optionLabel(tOption, entry.profile.tone)} />
+                        <Row label={t('rowAvoid')} value={join(entry.profile.prohibitedWords)} />
+                        <Row
+                          label={t('rowLanguage')}
+                          value={entry.profile.language === 'zh' ? '简体中文' : 'English'}
+                        />
                       </dl>
                     </details>
                   </li>
@@ -139,12 +160,8 @@ export default async function BrandPage({
       <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_340px]">
         <Card>
           <CardHeader
-            title={kit ? `Brand kit · version ${kit.version}` : 'Brand kit'}
-            note={
-              kit
-                ? 'Changes save as a new version; posts made with an older kit keep pointing at it.'
-                : 'Nothing can be generated until the kit is saved once.'
-            }
+            title={kit ? t('brandKitVersion', { version: kit.version }) : t('brandKit')}
+            note={kit ? t('kitNote') : t('kitNoteEmpty')}
           />
           <CardBody>
             <BrandKitEditor
@@ -166,7 +183,7 @@ export default async function BrandPage({
 
         {kits.length > 0 ? (
           <Card>
-            <CardHeader title="Brand kit history" note="Newest first." />
+            <CardHeader title={t('kitHistory')} note={t('newestFirst')} />
             <CardBody>
               <ol className="flex flex-col gap-2">
                 {kits.map((entry, i) => (
@@ -175,14 +192,16 @@ export default async function BrandPage({
                     className="flex items-start justify-between gap-3 rounded-xl border border-line bg-raised px-4 py-3"
                   >
                     <span className="min-w-0">
-                      <span className="text-sm font-medium text-ink">Version {entry.version}</span>
+                      <span className="text-sm font-medium text-ink">
+                        {t('version', { version: entry.version })}
+                      </span>
                       {i === 0 ? (
                         <span className="ml-2 rounded-full bg-accent/15 px-2 py-0.5 text-[11px] text-accent">
-                          In use
+                          {t('inUse')}
                         </span>
                       ) : null}
                       <span className="mt-0.5 block text-xs text-muted">
-                        {entry.changes.join(', ')}
+                        {changes(entry.changes)}
                       </span>
                       <span className="mt-2 flex gap-1">
                         {entry.kit.colors.map((c) => (
@@ -196,7 +215,7 @@ export default async function BrandPage({
                       </span>
                     </span>
                     <span className="shrink-0 text-xs text-muted">
-                      {when(entry.createdAt, workspace.timezone)}
+                      {when(entry.createdAt, workspace.timezone, tag)}
                     </span>
                   </li>
                 ))}
@@ -207,6 +226,11 @@ export default async function BrandPage({
       </div>
     </Screen>
   );
+}
+
+/** Platform names are brand names: shown as the platform writes them. */
+function platformName(value: string) {
+  return value === 'instagram' ? 'Instagram' : value === 'linkedin' ? 'LinkedIn' : value;
 }
 
 function Row({ label, value }: { label: string; value: string }) {

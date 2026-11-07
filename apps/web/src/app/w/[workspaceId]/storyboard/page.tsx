@@ -1,10 +1,16 @@
 import { listStoryboards } from '@cgp/db';
+import type { Metadata } from 'next';
+import { getT } from '@/i18n/server';
 import { Screen } from '@/components/screen';
 import { getDb } from '@/server/runtime';
 import { requireWorkspace } from '@/server/session';
 import { StoryboardWorkspace } from './storyboard-workspace';
+import { storyboardWorkspaceMessages } from './storyboard-workspace.messages';
 
-export const metadata = { title: 'Storyboard' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT(storyboardWorkspaceMessages);
+  return { title: t('title') };
+}
 
 /** Storyboard (WP67 reskin): named, revisitable boards of independently-authored scenes, each
  *  filmed with Gemini Omni. A distinct screen from the AI-planned `storyboard` generator Studio's
@@ -18,9 +24,5 @@ export default async function StoryboardPage({
   await requireWorkspace(workspaceId);
   const boards = await listStoryboards(getDb(), workspaceId);
 
-  return (
-    <Screen title="Storyboard" description="Build a sequence. Shape every shot. Bring it together.">
-      <StoryboardWorkspace workspaceId={workspaceId} initialBoards={boards} />
-    </Screen>
-  );
+  return <StoryboardWorkspace workspaceId={workspaceId} initialBoards={boards} />;
 }

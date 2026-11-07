@@ -3,6 +3,10 @@
 import type { CompiledPromptView, PrecedenceSource, SettingValue } from '@cgp/contracts';
 import { Button, cx, Badge } from '@cgp/ui';
 import { useState } from 'react';
+import { useT } from '@/i18n/client';
+import { promptDisclosureMessages } from './prompt-disclosure.messages';
+
+type Key = keyof (typeof promptDisclosureMessages)['en'];
 
 // The PROMPT disclosure (plan section 13): the engine's compiled prompt, collapsed by default,
 // readable, editable. An edit becomes a new version; the requirements come back regardless,
@@ -10,37 +14,37 @@ import { useState } from 'react';
 
 const HEADING = 'Requirements:';
 
-const SOURCE: Record<PrecedenceSource, { label: string; tone: string }> = {
-  safety: { label: 'Safety', tone: 'border-bad/40 text-bad' },
-  platform: { label: 'Platform', tone: 'border-hot/40 text-hot' },
-  user: { label: 'You', tone: 'border-accent/50 text-accent' },
-  template: { label: 'Template', tone: 'border-line text-muted' },
-  profile: { label: 'Profile', tone: 'border-good/40 text-good' },
+const SOURCE: Record<PrecedenceSource, { label: Key; tone: string }> = {
+  safety: { label: 'source_safety', tone: 'border-bad/40 text-bad' },
+  platform: { label: 'source_platform', tone: 'border-hot/40 text-hot' },
+  user: { label: 'source_user', tone: 'border-accent/50 text-accent' },
+  template: { label: 'source_template', tone: 'border-line text-muted' },
+  profile: { label: 'source_profile', tone: 'border-good/40 text-good' },
 };
 
 /** Settings worth explaining; the policy text itself is shown in the requirements. */
-const LABELS: Record<string, string> = {
-  platform: 'Platform',
-  platforms: 'Captions for',
-  tone: 'Tone',
-  durationSeconds: 'Length (seconds)',
-  wordBudget: 'Word budget',
-  aspectRatio: 'Frame',
-  hashtagsMax: 'Hashtags',
-  captionLimits: 'Platform limits',
-  hookCount: 'Hooks',
-  creator: 'Who is posting',
-  pillars: 'Pillars',
-  goal: 'Goal',
-  prohibitedWords: 'Avoid',
-  brandColours: 'Brand colours',
-  tagline: 'Tagline',
-  language: 'Language',
+const LABELS: Record<string, Key> = {
+  platform: 'label_platform',
+  platforms: 'label_platforms',
+  tone: 'label_tone',
+  durationSeconds: 'label_durationSeconds',
+  wordBudget: 'label_wordBudget',
+  aspectRatio: 'label_aspectRatio',
+  hashtagsMax: 'label_hashtagsMax',
+  captionLimits: 'label_captionLimits',
+  hookCount: 'label_hookCount',
+  creator: 'label_creator',
+  pillars: 'label_pillars',
+  goal: 'label_goal',
+  prohibitedWords: 'label_prohibitedWords',
+  brandColours: 'label_brandColours',
+  tagline: 'label_tagline',
+  language: 'label_language',
 };
 
-function show(value: SettingValue) {
+function show(value: SettingValue, yesNo: { yes: string; no: string }) {
   if (Array.isArray(value)) return value.join(', ');
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'boolean') return value ? yesNo.yes : yesNo.no;
   return String(value);
 }
 
@@ -69,6 +73,8 @@ export function PromptDisclosure({
   stale: boolean;
   onEdited: (prompt: CompiledPromptView) => void;
 }) {
+  const t = useT(promptDisclosureMessages);
+  const yesNo = { yes: t('yes'), no: t('no') };
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(prompt.text);
@@ -91,7 +97,7 @@ export function PromptDisclosure({
       error?: { issues?: Array<{ message: string }> };
     } | null;
     if (!response?.ok || !body?.prompt) {
-      setError(body?.error?.issues?.[0]?.message ?? 'The edit could not be saved.');
+      setError(body?.error?.issues?.[0]?.message ?? t('saveFailed'));
       return;
     }
     setEditing(false);
@@ -108,12 +114,12 @@ export function PromptDisclosure({
         className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left"
       >
         <span className="flex flex-wrap items-center gap-2">
-          <span className="ai-text text-subtitle font-semibold">Compiled prompt</span>
-          <Badge>{prompt.fallbackUsed ? 'Standard brief' : 'Rewritten by the engine'}</Badge>
-          {prompt.userEdited ? <Badge tone="accent">Edited by you</Badge> : null}
-          {stale ? <Badge tone="warn">Out of date: you changed the request</Badge> : null}
+          <span className="ai-text text-subtitle font-semibold">{t('compiledPrompt')}</span>
+          <Badge>{prompt.fallbackUsed ? t('standardBrief') : t('rewritten')}</Badge>
+          {prompt.userEdited ? <Badge tone="accent">{t('editedByYou')}</Badge> : null}
+          {stale ? <Badge tone="warn">{t('stale')}</Badge> : null}
         </span>
-        <span className="text-label text-muted">{open ? 'Hide' : 'Show'}</span>
+        <span className="text-label text-muted">{open ? t('hide') : t('show')}</span>
       </button>
 
       {open ? (
@@ -126,14 +132,11 @@ export function PromptDisclosure({
                 rows={12}
                 className="w-full resize-y rounded-lg border border-line bg-surface px-3 py-2 font-mono text-[13px] leading-6 text-ink outline-none focus:border-accent/70"
               />
-              <p className="text-xs text-muted">
-                Your wording replaces the brief. The requirements are put back after the edit:
-                safety and platform rules always apply.
-              </p>
+              <p className="text-xs text-muted">{t('editNote')}</p>
               {error ? <p className="text-sm text-bad">{error}</p> : null}
               <div className="flex gap-2">
                 <Button onClick={() => void saveEdit()} disabled={saving} className="h-9">
-                  {saving ? 'Saving…' : 'Use this prompt'}
+                  {saving ? t('saving') : t('usePrompt')}
                 </Button>
                 <Button
                   variant="quiet"
@@ -143,7 +146,7 @@ export function PromptDisclosure({
                     setDraft(prompt.text);
                   }}
                 >
-                  Cancel
+                  {t('cancel')}
                 </Button>
               </div>
             </div>
@@ -153,7 +156,7 @@ export function PromptDisclosure({
               {requirements.length > 0 ? (
                 <div>
                   <p className="text-xs font-medium uppercase tracking-wide text-muted">
-                    Requirements
+                    {t('requirements')}
                   </p>
                   <ul className="mt-2 flex flex-col gap-1">
                     {requirements.map((line) => (
@@ -175,7 +178,7 @@ export function PromptDisclosure({
                   setEditing(true);
                 }}
               >
-                Edit prompt
+                {t('editPrompt')}
               </Button>
             </>
           )}
@@ -183,19 +186,22 @@ export function PromptDisclosure({
           {explained.length > 0 ? (
             <details className="rounded-lg border border-line bg-surface px-3 py-2">
               <summary className="cursor-pointer text-xs text-muted">
-                Why these settings · profile v{prompt.lineage.profileVersion}, brand kit v
-                {prompt.lineage.brandKitVersion}, compiler v{prompt.lineage.compilerProfileVersion}
+                {t('whySettings', {
+                  profile: prompt.lineage.profileVersion,
+                  brandKit: prompt.lineage.brandKitVersion,
+                  compiler: prompt.lineage.compilerProfileVersion,
+                })}
               </summary>
               <dl className="mt-2 flex flex-col gap-1.5">
                 {explained.map((setting) => (
                   <div key={setting.key} className="flex items-start gap-2 text-xs">
-                    <dt className="w-28 shrink-0 text-muted">{LABELS[setting.key]}</dt>
+                    <dt className="w-28 shrink-0 text-muted">{t(LABELS[setting.key]!)}</dt>
                     <dd className="min-w-0 flex-1 text-ink">
-                      {show(setting.value)}
+                      {show(setting.value, yesNo)}
                       {setting.overridden.length > 0 ? (
                         <span className="text-faint">
                           {' '}
-                          (instead of {show(setting.overridden[0]?.value ?? '')})
+                          {t('insteadOf', { value: show(setting.overridden[0]?.value ?? '', yesNo) })}
                         </span>
                       ) : null}
                     </dd>
@@ -205,7 +211,7 @@ export function PromptDisclosure({
                         SOURCE[setting.source].tone,
                       )}
                     >
-                      {SOURCE[setting.source].label}
+                      {t(SOURCE[setting.source].label)}
                     </span>
                   </div>
                 ))}

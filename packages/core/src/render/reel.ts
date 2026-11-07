@@ -1,7 +1,7 @@
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ffmpeg, type FfmpegOptions } from './ffmpeg';
+import { ffmpeg, hasAudioStream, type FfmpegOptions } from './ffmpeg';
 import { fontDir } from './fonts';
 
 /**
@@ -55,6 +55,14 @@ export interface ReelRequest {
   logo?: { data: Uint8Array; mimeType: string } | undefined;
   /** Burned in captions as ASS, timed by the voice (invariant 13, WP25). */
   captions?: string | undefined;
+  /**
+   * Off by default — every existing caller films silent scenes (Veo) and supplies its own
+   * `voice`/`music` separately, so the concat has always dropped scene audio on purpose. A
+   * Storyboard scene filmed with Omni carries its own baked-in sound, which this is for:
+   * each scene is checked for an audio stream (mixed presence across scenes is normal — an
+   * uploaded clip may have none) and only the ones that have one are mixed into the output.
+   */
+  carrySceneAudio?: boolean | undefined;
 }
 
 export interface Reel {
@@ -99,10 +107,12 @@ export async function buildReel(options: FfmpegOptions, request: ReelRequest): P
     // Input indexes are counted as they are added: ffmpeg numbers inputs in order, and some
     // of them carry flags of their own, so the position in the argument list says nothing.
     const inputs: string[] = [];
+    const sceneFiles: string[] = [];
     let nextInput = 0;
     for (const [index, scene] of request.scenes.entries()) {
       const file = join(dir, `scene-${index}.mp4`);
       await writeFile(file, scene.data);
+      sceneFiles.push(file);
       inputs.push('-i', file);
       nextInput += 1;
     }
@@ -137,6 +147,25 @@ export async function buildReel(options: FfmpegOptions, request: ReelRequest): P
     const chain = request.scenes.map((_, index) => `[v${index}]`).join('');
     filters.push(`${chain}concat=n=${sceneCount}:v=1:a=0[joined]`);
 
+    // Each scene's own audio (Omni bakes it in; Veo and an uploaded clip may have none), kept
+    // as its own track rather than assumed away — mixed presence across scenes is normal, so
+    // each is checked rather than referencing a stream a file might not have.
+    let sceneAudioOut: string | undefined;
+    if (request.carrySceneAudio) {
+      const hasAudio = await Promise.all(sceneFiles.map((file) => hasAudioStream(options, file)));
+      const labels = request.scenes.map((scene, index) => {
+        const label = `sa${index}`;
+        filters.push(
+          hasAudio[index]
+            ? `[${index}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[${label}]`
+            : `anullsrc=channel_layout=stereo:sample_rate=44100:duration=${scene.durationSeconds.toFixed(3)}[${label}]`,
+        );
+        return `[${label}]`;
+      });
+      filters.push(`${labels.join('')}concat=n=${sceneCount}:v=0:a=1[scene_audio]`);
+      sceneAudioOut = '[scene_audio]';
+    }
+
     let videoOut = '[joined]';
     if (request.captions) {
       // libass, with the fonts we pin rather than the fonts the machine happens to have. The
@@ -161,7 +190,9 @@ export async function buildReel(options: FfmpegOptions, request: ReelRequest): P
 
     const args = [...inputs, '-filter_complex'];
     const maps = ['-map', videoOut];
-    // The audio graph: a bed, a voice, or a bed ducked under a voice.
+    // The audio graph: a bed, a voice, a bed ducked under a voice, each optionally layered
+    // over the scenes' own baked-in sound (sceneAudioOut) when asked to keep it.
+    let audioOut: string | undefined;
     if (musicIndex !== undefined && voiceIndex !== undefined) {
       // The voice is used twice, once as what you hear and once as the key that ducks the
       // bed, and a filter output can only be consumed once: hence the split.
@@ -171,16 +202,32 @@ export async function buildReel(options: FfmpegOptions, request: ReelRequest): P
       filters.push(
         `[bedraw][key]sidechaincompress=threshold=0.05:ratio=8:attack=20:release=400[ducked]`,
       );
-      filters.push(`[ducked][voice]amix=inputs=2:duration=first:dropout_transition=0[mixed]`);
-      maps.push('-map', '[mixed]', '-t', total.toFixed(3));
+      const layers = ['[ducked]', '[voice]', ...(sceneAudioOut ? [sceneAudioOut] : [])];
+      filters.push(`${layers.join('')}amix=inputs=${layers.length}:duration=first:dropout_transition=0[mixed]`);
+      audioOut = '[mixed]';
     } else if (voiceIndex !== undefined) {
       filters.push(`[${voiceIndex}:a]aresample=44100,apad[voice]`);
-      maps.push('-map', '[voice]', '-t', total.toFixed(3));
+      if (sceneAudioOut) {
+        filters.push(`[voice]${sceneAudioOut}amix=inputs=2:duration=first:dropout_transition=0[voiced]`);
+        audioOut = '[voiced]';
+      } else {
+        audioOut = '[voice]';
+      }
     } else if (musicIndex !== undefined) {
       filters.push(`[${musicIndex}:a]volume=${MUSIC_GAIN}[bed]`);
-      // `-t`, not `-shortest`: a looped input has no end, and ffmpeg will happily encode the
-      // bed for as long as it is left running. The scenes say how long the reel is.
-      maps.push('-map', '[bed]', '-t', total.toFixed(3));
+      if (sceneAudioOut) {
+        filters.push(`[bed]${sceneAudioOut}amix=inputs=2:duration=first:dropout_transition=0[bedded]`);
+        audioOut = '[bedded]';
+      } else {
+        audioOut = '[bed]';
+      }
+    } else if (sceneAudioOut) {
+      audioOut = sceneAudioOut;
+    }
+    if (audioOut) {
+      // `-t`, not `-shortest`: a looped music bed has no end, and ffmpeg will happily encode
+      // it for as long as it is left running. The scenes say how long the reel is.
+      maps.push('-map', audioOut, '-t', total.toFixed(3));
     }
     args.push(filters.join(';'), ...maps);
 
@@ -200,9 +247,7 @@ export async function buildReel(options: FfmpegOptions, request: ReelRequest): P
       String(FPS),
       '-pix_fmt',
       'yuv420p',
-      ...(musicIndex === undefined && voiceIndex === undefined
-        ? ['-an']
-        : ['-c:a', 'aac', '-b:a', '128k', '-ar', '44100']),
+      ...(audioOut ? ['-c:a', 'aac', '-b:a', '128k', '-ar', '44100'] : ['-an']),
       '-movflags',
       '+faststart',
       output,
@@ -217,57 +262,6 @@ export async function buildReel(options: FfmpegOptions, request: ReelRequest): P
       height,
       durationSeconds: writtenDuration(stderr),
     };
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-}
-
-/**
- * A still held for `durationSeconds`, as a clip `buildReel` can join like any filmed scene
- * (WP69) — a Storyboard scene can be a picture, not just a prompt or an uploaded clip. Scaled
- * and cropped to the same frame every other scene normalises to, so a mismatched upload never
- * stands out from the clips around it.
- */
-export async function imageToClip(
-  options: FfmpegOptions,
-  image: Uint8Array,
-  durationSeconds: number,
-  resolution: ReelResolution,
-): Promise<ReelScene> {
-  const { width, height } = REEL_FRAMES[resolution];
-  const dir = await mkdtemp(join(tmpdir(), 'cgp-image-clip-'));
-  try {
-    const input = join(dir, 'still');
-    await writeFile(input, image);
-    const output = join(dir, 'clip.mp4');
-    await ffmpeg(
-      options,
-      'turn the image into a clip',
-      [
-        '-loop',
-        '1',
-        '-i',
-        input,
-        '-t',
-        durationSeconds.toFixed(3),
-        '-vf',
-        `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},fps=${FPS},setsar=1,format=yuv420p`,
-        '-c:v',
-        'libx264',
-        '-profile:v',
-        'high',
-        '-preset',
-        options.preset ?? 'medium',
-        '-crf',
-        '21',
-        '-an',
-        '-movflags',
-        '+faststart',
-        output,
-      ],
-      dir,
-    );
-    return { data: new Uint8Array(await readFile(output)), durationSeconds };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

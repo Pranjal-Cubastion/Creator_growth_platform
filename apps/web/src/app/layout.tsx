@@ -1,6 +1,10 @@
 import type { Metadata } from 'next';
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import type { ReactNode } from 'react';
+import { LocaleProvider } from '@/i18n/client';
+import { LANGUAGE_TAG } from '@/i18n/config';
+import { getLocale, getT } from '@/i18n/server';
+import { rootMessages } from './root.messages';
 import './globals.css';
 
 // Three jobs, three faces (WP53). Plus Jakarta Sans only ever appears once per screen, on the
@@ -25,15 +29,23 @@ const mono = JetBrains_Mono({
   variable: '--font-jetbrains-mono',
 });
 
-export const metadata: Metadata = {
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT(rootMessages);
+  const product = t('product');
   // Each page names itself; this is the suffix, so ten open tabs can be told apart (WP51).
-  title: { default: 'Creator Growth Platform', template: '%s · Creator Growth Platform' },
-};
+  return { title: { default: product, template: `%s · ${product}` } };
+}
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const locale = await getLocale();
   return (
-    <html lang="en" className={`${display.variable} ${inter.variable} ${mono.variable}`}>
-      <body className="min-h-screen font-sans antialiased">{children}</body>
+    <html
+      lang={LANGUAGE_TAG[locale]}
+      className={`${display.variable} ${inter.variable} ${mono.variable}`}
+    >
+      <body className="min-h-screen font-sans antialiased">
+        <LocaleProvider locale={locale}>{children}</LocaleProvider>
+      </body>
     </html>
   );
 }

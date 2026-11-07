@@ -5,7 +5,10 @@ import { cx } from '@cgp/ui';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
+import { useLanguageTag, useT } from '@/i18n/client';
+import { LanguageSwitch } from '@/i18n/language-switch';
 import { authClient } from '@/lib/auth-client';
+import { topShellNavMessages } from './top-shell-nav.messages';
 import { Popover } from './popover';
 
 interface TopShellNavProps {
@@ -25,7 +28,7 @@ interface TopShellNavProps {
 
 interface NavTab {
   key: string;
-  label: string;
+  label: keyof (typeof topShellNavMessages)['en'];
   getHref: (wsId: string) => string;
   isActive: (pathname: string, searchParams: URLSearchParams) => boolean;
 }
@@ -38,43 +41,43 @@ interface NavTab {
 const NAV_TABS: NavTab[] = [
   {
     key: 'studio',
-    label: 'Studio',
+    label: 'tabStudio',
     getHref: (id) => `/w/${id}/studio`,
     isActive: (pathname) => pathname.includes('/studio'),
   },
   {
     key: 'marketing',
-    label: 'Marketing',
+    label: 'tabMarketing',
     getHref: (id) => `/w/${id}/trends`,
     isActive: (pathname) => pathname.includes('/trends'),
   },
   {
     key: 'templates',
-    label: 'Templates',
+    label: 'tabTemplates',
     getHref: (id) => `/w/${id}/templates`,
     isActive: (pathname) => pathname.includes('/templates'),
   },
   {
     key: 'storyboard',
-    label: 'Storyboard',
+    label: 'tabStoryboard',
     getHref: (id) => `/w/${id}/storyboard`,
     isActive: (pathname) => pathname.includes('/storyboard'),
   },
   {
     key: 'timeline',
-    label: 'Timeline',
+    label: 'tabTimeline',
     getHref: (id) => `/w/${id}/calendar`,
     isActive: (pathname) => pathname.includes('/calendar'),
   },
   {
     key: 'assets',
-    label: 'Assets',
+    label: 'tabAssets',
     getHref: (id) => `/w/${id}/assets`,
     isActive: (pathname) => pathname.includes('/assets'),
   },
   {
     key: 'settings',
-    label: 'Settings',
+    label: 'tabSettings',
     getHref: (id) => `/w/${id}/settings`,
     isActive: (pathname) => pathname.includes('/settings'),
   },
@@ -83,10 +86,11 @@ const NAV_TABS: NavTab[] = [
 function NavTabsRow({ workspaceId }: { workspaceId: string }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const t = useT(topShellNavMessages);
 
   return (
     <nav
-      aria-label="Primary Navigation"
+      aria-label={t('primaryNav')}
       className="flex items-center gap-0.5 rounded-full border border-[#272832] bg-[#141519]/90 px-1 py-0.5 shadow-lg shadow-black/40 backdrop-blur-xl"
     >
       {NAV_TABS.map((tab) => {
@@ -105,7 +109,7 @@ function NavTabsRow({ workspaceId }: { workspaceId: string }) {
                 : 'text-[#858793] hover:text-[#f4f4f5] hover:bg-white/5',
             )}
           >
-            {tab.label}
+            {t(tab.label)}
           </Link>
         );
       })}
@@ -116,10 +120,12 @@ function NavTabsRow({ workspaceId }: { workspaceId: string }) {
 export function TopShellNav({ workspace, workspaces, user }: TopShellNavProps) {
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
+  const t = useT(topShellNavMessages);
+  const languageTag = useLanguageTag();
   const initial = (user.name || user.email || 'U').trim().charAt(0).toUpperCase();
 
   // Balance display formatted with small thin font
-  const creditsFormatted = workspace.creditBalance.toLocaleString('en-IN');
+  const creditsFormatted = workspace.creditBalance.toLocaleString(languageTag);
 
   return (
     <header className="sticky top-0 z-30 flex h-14 w-full items-center justify-between border-b border-white/[0.04] bg-[#0a0a0c]/60 px-3 sm:px-6 backdrop-blur-md transition-all">
@@ -128,20 +134,20 @@ export function TopShellNav({ workspace, workspaces, user }: TopShellNavProps) {
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:inline-flex focus:h-8 focus:items-center focus:rounded-full focus:bg-[#2ef07a] focus:px-3 focus:text-xs focus:font-medium focus:text-black"
       >
-        Skip to content
+        {t('skipToContent')}
       </a>
 
       {/* LEFT: app title, then the workspace switcher */}
       <div className="flex items-center gap-2 shrink-0">
         <Link
           href={`/w/${workspace.id}`}
-          aria-label="Home"
+          aria-label={t('home')}
           className="px-1 text-[13px] font-semibold tracking-tight text-white hover:text-white/80 transition-colors select-none"
         >
           Morphious
         </Link>
         <Popover
-          label="Switch workspace"
+          label={t('switchWorkspace')}
           trigger={
             <div
               role="button"
@@ -170,7 +176,7 @@ export function TopShellNav({ workspace, workspaces, user }: TopShellNavProps) {
         >
           <div className="p-1">
             <p className="px-3 pb-1 pt-1.5 text-[10px] font-normal uppercase tracking-wider text-[#6f717d]">
-              Workspaces
+              {t('workspaces')}
             </p>
             <ul className="flex flex-col gap-0.5">
               {workspaces.map((ws) => (
@@ -199,7 +205,7 @@ export function TopShellNav({ workspace, workspaces, user }: TopShellNavProps) {
               className="flex min-h-8 items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[#9ea0ac] hover:bg-[#1c1d24] hover:text-white transition-colors"
             >
               <span className="text-sm font-semibold leading-none">+</span>
-              <span>New workspace</span>
+              <span>{t('newWorkspace')}</span>
             </Link>
           </div>
         </Popover>
@@ -218,7 +224,7 @@ export function TopShellNav({ workspace, workspaces, user }: TopShellNavProps) {
         <div className="flex h-8 items-center gap-2 rounded-full border border-[#272832] bg-[#141519]/90 px-3 text-[11px] font-normal text-white shadow-sm select-none">
           <span className="size-1.5 rounded-full bg-[#10b981] shadow-[0_0_6px_#10b981] shrink-0" />
           <span className="font-mono tabular-nums text-zinc-300 font-normal">
-            {creditsFormatted} credits
+            {t('credits', { n: creditsFormatted })}
           </span>
           <span className="text-[#3b3d4a]">•</span>
           <span className="text-zinc-400 font-normal hidden sm:inline max-w-28 truncate">
@@ -226,9 +232,11 @@ export function TopShellNav({ workspace, workspaces, user }: TopShellNavProps) {
           </span>
         </div>
 
+        <LanguageSwitch className="hidden sm:inline-flex" />
+
         {/* User Profile Avatar Popover */}
         <Popover
-          label="Account menu"
+          label={t('accountMenu')}
           align="right"
           trigger={
             <div
@@ -250,26 +258,31 @@ export function TopShellNav({ workspace, workspaces, user }: TopShellNavProps) {
               href={`/w/${workspace.id}/brand`}
               className="flex min-h-8 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-[#9ea0ac] hover:bg-[#1c1d24] hover:text-white transition-colors"
             >
-              Brand Kit &amp; Canvas
+              {t('brandKit')}
             </Link>
             <Link
               href={`/w/${workspace.id}/accounts`}
               className="flex min-h-8 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-[#9ea0ac] hover:bg-[#1c1d24] hover:text-white transition-colors"
             >
-              Social Accounts
+              {t('socialAccounts')}
             </Link>
             <Link
               href={`/w/${workspace.id}/sync`}
               className="flex min-h-8 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-[#9ea0ac] hover:bg-[#1c1d24] hover:text-white transition-colors"
             >
-              Sync Centre
+              {t('syncCentre')}
             </Link>
             <Link
               href={`/w/${workspace.id}/insights`}
               className="flex min-h-8 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-[#9ea0ac] hover:bg-[#1c1d24] hover:text-white transition-colors"
             >
-              Insights &amp; Analytics
+              {t('insights')}
             </Link>
+            <div className="my-1 h-px bg-[#26272f]" />
+            <div className="flex items-center justify-between px-2.5 py-1.5 text-xs text-[#9ea0ac]">
+              <span>{t('language')}</span>
+              <LanguageSwitch />
+            </div>
             <div className="my-1 h-px bg-[#26272f]" />
             <button
               type="button"
@@ -280,7 +293,7 @@ export function TopShellNav({ workspace, workspaces, user }: TopShellNavProps) {
               }}
               className="flex min-h-8 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-[#ff7a7a] hover:bg-[#2a1717] transition-colors disabled:opacity-50"
             >
-              {signingOut ? 'Signing out…' : 'Sign out'}
+              {signingOut ? t('signingOut') : t('signOut')}
             </button>
           </div>
         </Popover>
@@ -296,7 +309,7 @@ export function TopShellNav({ workspace, workspaces, user }: TopShellNavProps) {
               href={href}
               className="shrink-0 px-2 py-1 text-[11px] font-normal text-[#8a8c98] hover:text-white"
             >
-              {tab.label}
+              {t(tab.label)}
             </Link>
           );
         })}

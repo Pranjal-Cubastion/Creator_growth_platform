@@ -1,8 +1,13 @@
 import { EmptyState, TemplateIcon } from '@cgp/ui';
 import { Screen } from '@/components/screen';
+import { getT } from '@/i18n/server';
 import { requireWorkspace } from '@/server/session';
+import { templatesMessages } from './templates.messages';
 
-export const metadata = { title: 'Templates' };
+export async function generateMetadata() {
+  const t = await getT(templatesMessages);
+  return { title: t('metaTitle') };
+}
 
 /** Templates: its own rail stop now, ahead of the library it will hold — Studio's existing
  *  per-generator template picker is the real thing today; this page is where adding, browsing
@@ -14,17 +19,18 @@ export default async function TemplatesPage({
 }) {
   const { workspaceId } = await params;
   await requireWorkspace(workspaceId);
+  const t = await getT(templatesMessages);
 
   return (
-    <Screen title="Templates" description="Your template library.">
+    <Screen title={t('title')} description={t('description')}>
       <div className="rounded-2xl border border-line bg-surface">
         <EmptyState
-          title="Coming soon"
-          description="Adding and managing templates here directly is on its way. For now, pick a template from within Studio's own prompt box when you generate."
+          title={t('comingSoon')}
+          description={t('comingSoonDescription')}
           action={
             <span className="flex items-center gap-1.5 text-sm text-faint">
               <TemplateIcon width={16} height={16} aria-hidden />
-              Template library
+              {t('library')}
             </span>
           }
         />

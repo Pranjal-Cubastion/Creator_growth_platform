@@ -18,6 +18,10 @@ const base = {
   /** Stage 2 of compile (WP68): on by default. Off, the stage 1 brief is used as typed —
    *  the same path an already-skipped rewrite takes, just by choice instead of a timeout. */
   refine: z.boolean().default(true),
+  /** Off by default. On for a brief that already says exactly what it wants (WP74) — the
+   *  workspace's tone, pillars, goal and brand look are dropped from stage 1, rather than
+   *  competing with an explicit instruction the creator never asked blended with a brand voice. */
+  skipWorkspaceContext: z.boolean().default(false),
 };
 
 /**
@@ -326,6 +330,12 @@ const video = register({
      *  regardless of videoModel below (packages/core/src/handlers/video.ts): a storyboard's
      *  frames are stills for Veo's `startImage` to animate, not Omni's style references. */
     storyboardOutputId: z.uuid().optional(),
+    /** The Storyboard board scene this clip fills (WP71): its last frame is saved against it. */
+    storyboardSceneId: z.uuid().optional(),
+    /** A Storyboard scene's own keyframe, filmed as the literal first frame (image-to-video). */
+    startImageKey: z.string().min(1).optional(),
+    /** Ask the model for its own sound effects and ambience (billed higher on Veo). */
+    generateAudio: z.boolean().optional(),
     ...reference,
     ...videoModel,
     // The render path WP64's comment here called out as needing real work before this could
@@ -343,9 +353,13 @@ const video = register({
   // delivered (plan section 7). The hold covers the most beats the planner could choose for
   // this target (WP59); settlement is on the seconds actually delivered regardless, so holding
   // generously here costs nothing extra if the planner lands on fewer.
+  // A Storyboard board scene is never re-planned (one shot, handlers/video.ts), so it holds
+  // exactly its own length rather than the planner's worst case.
   estimate: (input) => ({
     credits: 0,
-    videoSeconds: maxScenesFor(input.targetDurationSeconds) * SECONDS_PER_SCENE,
+    videoSeconds: input.storyboardSceneId
+      ? input.targetDurationSeconds
+      : maxScenesFor(input.targetDurationSeconds) * SECONDS_PER_SCENE,
     breakdown: [],
   }),
 });

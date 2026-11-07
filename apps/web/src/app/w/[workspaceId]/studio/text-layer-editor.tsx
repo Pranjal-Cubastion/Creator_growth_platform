@@ -3,6 +3,8 @@
 import type { TextAlign, TextLayerBlock, TextLayerSpec } from '@cgp/contracts';
 import { Button, cx } from '@cgp/ui';
 import { useState } from 'react';
+import { useT } from '@/i18n/client';
+import { textLayerEditorMessages } from './text-layer-editor.messages';
 
 // S-12: the text layer over a generated picture. The model never draws words (invariant 12);
 // they are vector text composited on the server with the same fonts this preview uses, so what
@@ -13,9 +15,9 @@ const FONTS = ['Poppins', 'Noto Sans Devanagari'] as const;
 const ALIGNS: TextAlign[] = ['left', 'center', 'right'];
 /** Where a block sits vertically. Dragging can come later; these are the placements used. */
 const PLACES = [
-  { key: 'top', label: 'Top', y: 0.06 },
-  { key: 'middle', label: 'Middle', y: 0.44 },
-  { key: 'bottom', label: 'Bottom', y: 0.78 },
+  { key: 'top', label: 'placeTop', y: 0.06 },
+  { key: 'middle', label: 'placeMiddle', y: 0.44 },
+  { key: 'bottom', label: 'placeBottom', y: 0.78 },
 ] as const;
 
 const WHITE = '#FFFFFF';
@@ -136,8 +138,9 @@ export function TextLayerEditor({
   onSaved: (rendition: { id: string; url: string; spec: TextLayerSpec }) => void;
   onClose: () => void;
 }) {
+  const t = useT(textLayerEditorMessages);
   const [blocks, setBlocks] = useState<TextLayerBlock[]>(
-    initial?.blocks ?? [block('Your headline', 0.06, 0.08, startingColour(brandColours))],
+    initial?.blocks ?? [block(t('yourHeadline'), 0.06, 0.08, startingColour(brandColours))],
   );
   const [selected, setSelected] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -165,7 +168,7 @@ export function TextLayerEditor({
     };
     if (!response?.ok || !body.rendition) {
       setError(
-        body.error?.issues?.map((issue) => issue.message).join('. ') ?? 'That did not save.',
+        body.error?.issues?.map((issue) => issue.message).join('. ') ?? t('saveFailed'),
       );
       return;
     }
@@ -219,7 +222,7 @@ export function TextLayerEditor({
         <div className="flex gap-1.5">
           {blocks.map((b, i) => (
             <Chip key={i} on={i === selected} onClick={() => setSelected(i)}>
-              {i === 0 ? 'Headline' : `Line ${i + 1}`}
+              {i === 0 ? t('headline') : t('line', { n: i + 1 })}
             </Chip>
           ))}
         </div>
@@ -230,7 +233,7 @@ export function TextLayerEditor({
         onChange={(event) => update({ text: event.target.value })}
         rows={2}
         maxLength={200}
-        aria-label="Text"
+        aria-label={t('text')}
         className="w-full resize-y rounded-lg border border-line bg-raised px-3 py-2 text-sm text-ink outline-none focus:border-accent/70"
       />
 
@@ -241,7 +244,7 @@ export function TextLayerEditor({
           onPick={(colour) => update({ colour })}
         />
         <label className="flex items-center gap-2">
-          Size
+          {t('size')}
           <input
             type="range"
             min={2}
@@ -254,7 +257,7 @@ export function TextLayerEditor({
         <div className="flex gap-1.5">
           {ALIGNS.map((align) => (
             <Chip key={align} on={current.align === align} onClick={() => update({ align })}>
-              {align === 'left' ? 'Left' : align === 'center' ? 'Centre' : 'Right'}
+              {align === 'left' ? t('left') : align === 'center' ? t('centre') : t('right')}
             </Chip>
           ))}
         </div>
@@ -265,23 +268,23 @@ export function TextLayerEditor({
               on={Math.abs(current.y - place.y) < 0.02}
               onClick={() => update({ y: place.y })}
             >
-              {place.label}
+              {t(place.label)}
             </Chip>
           ))}
         </div>
         <Chip on={current.bold} onClick={() => update({ bold: !current.bold })}>
-          Bold
+          {t('bold')}
         </Chip>
         <Chip
           on={current.plate !== null}
           onClick={() => update({ plate: current.plate ? null : { colour: BLACK, opacity: 0.55 } })}
         >
-          Plate
+          {t('plate')}
         </Chip>
         <div className="flex gap-1.5">
           {FONTS.map((font) => (
             <Chip key={font} on={current.font === font} onClick={() => update({ font })}>
-              {font === 'Poppins' ? 'Poppins' : 'Devanagari'}
+              {font === 'Poppins' ? 'Poppins' : t('devanagari')}
             </Chip>
           ))}
         </div>
@@ -296,12 +299,12 @@ export function TextLayerEditor({
             onClick={() => {
               setBlocks((all) => [
                 ...all,
-                block('Second line', Math.min(0.9, current.y + 0.12), 0.045, WHITE),
+                block(t('secondLine'), Math.min(0.9, current.y + 0.12), 0.045, WHITE),
               ]);
               setSelected(blocks.length);
             }}
           >
-            Add a line
+            {t('addLine')}
           </Button>
         ) : null}
         {blocks.length > 1 ? (
@@ -312,15 +315,15 @@ export function TextLayerEditor({
               setSelected(0);
             }}
           >
-            Remove this line
+            {t('removeLine')}
           </Button>
         ) : null}
         <span className="flex-1" />
         <Button variant="secondary" onClick={onClose}>
-          Close
+          {t('close')}
         </Button>
         <Button onClick={() => void save()} disabled={saving}>
-          {saving ? 'Drawing…' : 'Save the layer'}
+          {saving ? t('drawing') : t('saveLayer')}
         </Button>
       </div>
     </div>

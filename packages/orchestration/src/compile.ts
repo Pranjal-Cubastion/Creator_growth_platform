@@ -44,6 +44,8 @@ export interface CompileRequest {
   refine?: boolean;
   /** Explicit user instructions, such as tone or durationSeconds. */
   params: Record<string, unknown>;
+  /** See `DirectiveSources.skipWorkspaceContext` (WP74). */
+  skipWorkspaceContext?: boolean;
 }
 
 export type CompileOutcome =
@@ -150,8 +152,10 @@ export async function compile(deps: CompileDeps, request: CompileRequest): Promi
         profile,
         brandKit,
         language,
+        skipWorkspaceContext: request.skipWorkspaceContext,
       }),
     ),
+    language.spokenUnitsPerSecond,
   );
   const stage1 = assembleBrief(config, request.intentText, settings);
 

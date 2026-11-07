@@ -8,6 +8,8 @@
  * and left the tuning notes this file follows.
  */
 
+import { balanceLines, CJK_FONT_FAMILY, hasCjk } from './cjk';
+
 export interface CaptionSegment {
   text: string;
   startSeconds: number;
@@ -80,11 +82,24 @@ export function buildAss(
   frame: { width: number; height: number },
   style: CaptionStyle = DEFAULT_CAPTION_STYLE,
 ): string {
-  const fontSize = Math.round(style.fontSize * frame.height);
+  // Chinese captions: drawn in the pinned CJK face (the Latin ones have no Chinese glyphs), and
+  // broken into lines here, because libass only wraps at spaces and Chinese has none. A Chinese
+  // glyph fills its whole em square, so it reads as larger than Latin at the same size: drawn a
+  // little smaller and with narrower side margins, a typical narration line (about 24
+  // characters) fits on two lines of about 13 rather than stacking three short ones.
+  const chinese = segments.some((segment) => hasCjk(segment.text));
+  const fontFamily = chinese ? CJK_FONT_FAMILY : style.fontFamily;
+  const fontSize = Math.round(style.fontSize * frame.height * (chinese ? 0.86 : 1));
   // The spike measured its outline at 1080 wide; keep the same weight at any width.
   const outline = Number(((style.outline * frame.width) / 1080).toFixed(2));
   const marginV = Math.round(style.marginV * frame.height);
-  const marginH = Math.round(frame.width * 0.08);
+  const marginH = Math.round(frame.width * (chinese ? 0.06 : 0.08));
+  // Each character is one em plus the style's 1px spacing.
+  const maxUnits = Math.max(4, Math.floor((frame.width - marginH * 2) / (fontSize + 1)));
+  const lineText = (text: string) => {
+    const clean = assText(text);
+    return hasCjk(clean) ? balanceLines(clean, maxUnits).join('\\N') : clean;
+  };
 
   const header = [
     '[Script Info]',
@@ -100,7 +115,7 @@ export function buildAss(
       ' Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow,' +
       ' Alignment, MarginL, MarginR, MarginV, Encoding',
     // Spacing 1 because the outline eats the gaps between words, which the spike noticed.
-    `Style: Caption,${style.fontFamily},${fontSize},${assColour(style.colour)},` +
+    `Style: Caption,${fontFamily},${fontSize},${assColour(style.colour)},` +
       `${assColour(style.outlineColour)},${assColour(style.outlineColour, 0x80)},` +
       `${style.bold ? -1 : 0},0,0,0,100,100,1,0,1,${outline},0,2,${marginH},${marginH},` +
       `${marginV},1`,
@@ -116,7 +131,7 @@ export function buildAss(
     .map(
       (segment) =>
         `Dialogue: 0,${timecode(segment.startSeconds)},${timecode(segment.endSeconds)},` +
-        `Caption,,0,0,0,,${assText(segment.text)}`,
+        `Caption,,0,0,0,,${lineText(segment.text)}`,
     );
 
   return [...header, ...events, ''].join('\n');

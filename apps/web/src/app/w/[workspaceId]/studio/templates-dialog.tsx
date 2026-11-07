@@ -1,6 +1,8 @@
 'use client';
 
 import { Dialog } from '@cgp/ui';
+import { useT } from '@/i18n/client';
+import { templatesDialogMessages } from './templates-dialog.messages';
 import { TemplatePicker, type TemplateCard } from './template-picker';
 
 /**
@@ -21,8 +23,9 @@ export function TemplatesDialog({
   selected: string | null;
   onSelect: (templateId: string | null) => void;
 }) {
+  const t = useT(templatesDialogMessages);
   return (
-    <Dialog open={open} onClose={onClose} title="Templates" className="max-w-2xl">
+    <Dialog open={open} onClose={onClose} title={t('title')} className="max-w-2xl">
       <TemplatePicker
         templates={templates}
         selected={selected}

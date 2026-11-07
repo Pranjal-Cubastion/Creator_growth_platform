@@ -22,6 +22,9 @@ export interface VideoRequest {
    * `acceptsReferenceImages` are given any.
    */
   references?: readonly MediaBytes[];
+  /** Ask the model for its own sound (effects, ambience) where it can make it. Off unless set:
+   *  native audio is billed at a higher rate, and most reels carry a voiceover instead. */
+  generateAudio?: boolean;
 }
 
 export type GeneratedClip = MediaBytes & { durationSeconds: number; width: number; height: number };

@@ -27,6 +27,11 @@ export function briefLines(profile: ProfileInput): Array<{ key: string; text: st
         ? `Never use these words: ${profile.prohibitedWords.join(', ')}.`
         : null,
     },
-    { key: 'language', text: 'Write in English.' },
+    // Worded as the compiler words it (orchestration/language.ts displayName).
+    {
+      key: 'language',
+      text:
+        profile.language === 'zh' ? 'Write in Simplified Chinese (简体中文).' : 'Write in English.',
+    },
   ];
 }

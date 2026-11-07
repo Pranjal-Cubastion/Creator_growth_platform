@@ -1,6 +1,8 @@
 'use client';
 
 import { cx } from '@cgp/ui';
+import { useT } from '@/i18n/client';
+import { templatePickerMessages } from './template-picker.messages';
 
 // The gallery (WP19, FR-TP), inside the Studio rather than as a destination of its own, since
 // picking a template is the first step of making something. Every preview here is real output
@@ -19,10 +21,10 @@ export interface TemplateCard {
   preview: { mediaUrl: string | null; text: string | null; madeAt: string } | null;
 }
 
-const BANDS: Record<string, string> = {
-  light: 'Light',
-  standard: 'Standard',
-  heavy: 'Heavy',
+const BANDS: Record<string, 'band_light' | 'band_standard' | 'band_heavy'> = {
+  light: 'band_light',
+  standard: 'band_standard',
+  heavy: 'band_heavy',
 };
 
 /** The first words of a text preview, enough to see the shape of what it writes. */
@@ -59,11 +61,12 @@ export function TemplatePicker({
   selected: string | null;
   onSelect: (templateId: string | null) => void;
 }) {
+  const t = useT(templatePickerMessages);
   if (templates.length === 0) return null;
 
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-xs font-medium uppercase tracking-wide text-muted">Template</span>
+      <span className="text-xs font-medium uppercase tracking-wide text-muted">{t('template')}</span>
       <div className="grid gap-2 sm:grid-cols-2">
         {templates.map((template) => {
           const on =
@@ -104,7 +107,7 @@ export function TemplatePicker({
                 ) : template.preview?.text ? (
                   <span className="line-clamp-4 p-1">{snippet(template.preview.text)}</span>
                 ) : (
-                  <span className="p-1 text-center">No preview yet</span>
+                  <span className="p-1 text-center">{t('noPreview')}</span>
                 )}
               </span>
               <span className="flex min-w-0 flex-col gap-0.5">
@@ -113,8 +116,8 @@ export function TemplatePicker({
                   {template.description}
                 </span>
                 <span className="mt-0.5 text-[11px] text-faint">
-                  {BANDS[template.costBand] ?? template.costBand} · {template.credits}{' '}
-                  {template.credits === 1 ? 'credit' : 'credits'}
+                  {BANDS[template.costBand] ? t(BANDS[template.costBand]!) : template.costBand} ·{' '}
+                  {t(template.credits === 1 ? 'credit' : 'credits', { n: template.credits })}
                 </span>
               </span>
             </button>

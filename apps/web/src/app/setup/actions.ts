@@ -3,11 +3,13 @@
 import { createWorkspace } from '@cgp/db';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
+import { getT } from '@/i18n/server';
 import { getDb } from '@/server/runtime';
 import { requireUser } from '@/server/session';
+import { setupMessages } from './setup.messages';
 
 const schema = z.object({
-  name: z.string().trim().min(1, 'Give the workspace a name.').max(80),
+  name: z.string().trim().min(1).max(80),
   timezone: z.string().trim().min(1),
 });
 
@@ -25,7 +27,11 @@ export async function createWorkspaceAction(
     timezone: formData.get('timezone'),
   });
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? 'Check the form and try again.' };
+    const t = await getT(setupMessages);
+    // The schema says which field failed; the reader's language says how to put it.
+    return {
+      error: parsed.error.issues[0]?.path[0] === 'name' ? t('nameRequired') : t('checkForm'),
+    };
   }
 
   const workspace = await createWorkspace(getDb(), {

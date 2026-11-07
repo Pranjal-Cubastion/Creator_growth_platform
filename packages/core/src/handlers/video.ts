@@ -1,6 +1,7 @@
 import type {
   CompilerProfileConfig,
   GeneratedClip,
+  LanguageCode,
   MediaBytes,
   ModerationAdapter,
   ObjectStore,
@@ -24,10 +25,11 @@ import {
   replaceSceneClip,
   scoped,
   setSceneClip,
+  setSceneLastFrame,
   type Database,
   type VideoSceneRow,
 } from '@cgp/db';
-import { findCompiledPrompt, planScenes, planVoiceover } from '@cgp/orchestration';
+import { findCompiledPrompt, planScenes, planVoiceover, routeLanguage } from '@cgp/orchestration';
 import { SECONDS_PER_SCENE } from '../generators/definitions';
 import { buildReel, REEL_FRAMES, type ReelResolution, type ReelScene } from '../render/reel';
 import {
@@ -36,13 +38,13 @@ import {
   DEFAULT_CAPTION_STYLE,
   type CaptionStyle,
 } from '../render/captions';
-import { ffmpegAvailable, type FfmpegOptions } from '../render/ffmpeg';
-import { sampleFrames } from '../render/frames';
+import { ffmpegAvailable, RenderFailed, type FfmpegOptions } from '../render/ffmpeg';
+import { lastFrame, sampleFrames } from '../render/frames';
 import type { GeneratorRegistry } from '../generators/registry';
 import { postCheckOutput } from '../moderation';
 import { storyboardFrames, storyboardScenes } from './storyboard';
 import { STORYBOARD_ASSEMBLE } from './storyboard-assemble';
-import { JobBlocked, type JobHandler } from '../process';
+import { JobBlocked, JobRetry, type JobHandler } from '../process';
 
 // The video render (WP22): a compiled prompt becomes up to three scenes, each an eight second
 // clip from the video provider, stored and recorded in order. Held on the seconds asked for
@@ -61,6 +63,14 @@ const POLL_LIMIT_MS = 10 * 60_000;
 
 /** Invariant 12: the model never renders text; captions are composited in the render. */
 const NEGATIVE_PROMPT = 'text, captions, letters, watermark, logo, subtitles';
+
+/** A clip the provider already delivered shouldn't be thrown away because a local ffmpeg call
+ *  glitched while checking it — that's a tooling hiccup, not a refusal, and it already failed
+ *  closed (no sample, no release) rather than skipping the check. Retried automatically, a short
+ *  wait later, so a creator never has to notice and click Regenerate themselves for this. Bounded
+ *  so a genuinely broken ffmpeg install still fails instead of looping forever. */
+const MAX_INFRA_RETRIES = 2;
+const INFRA_RETRY_DELAY_MS = 15_000;
 
 export interface VideoHandlerDeps {
   db: Database;
@@ -81,6 +91,8 @@ export interface VideoHandlerDeps {
   ffmpeg: FfmpegOptions;
   /** The voice that speaks over the reel. Absent means a silent reel, which still renders. */
   voice?: VoiceAdapter;
+  /** A voice per content language; `voice` speaks any language without one of its own. */
+  voices?: Partial<Record<LanguageCode, VoiceAdapter>>;
   /** Realised cost of a voiceover, by the characters sent. */
   voiceCostInr?: (adapterKey: string, characters: number) => number;
   /** A licensed bed for the reel, chosen by the caller from the catalogue (FR-VD-08). */
@@ -98,6 +110,15 @@ interface VideoJobInput {
   sceneId?: unknown;
   /** Set when this reel was committed from a storyboard, whose scenes it films. */
   storyboardOutputId?: unknown;
+  /** Set when this job fills one scene of a Storyboard board (WP71): once filmed, the clip's
+   *  last frame is saved against this scene so the next one can be generated as a continuation
+   *  of it, rather than a disconnected cut. */
+  storyboardSceneId?: unknown;
+  /** A Storyboard scene's own uploaded keyframe, by store key: filmed as the literal first frame
+   *  (image-to-video) rather than offered as a loose reference the model may reinterpret. */
+  startImageKey?: unknown;
+  /** Ask the model for its own sound effects and ambience (a Storyboard scene). */
+  generateAudio?: unknown;
   /** Off for a reel that should stay silent or carry only the scenes' own sound, not a spoken
    *  narration over it — not every video is explaining something (WP58). Defaults to on. */
   voiceover?: unknown;
@@ -146,6 +167,7 @@ async function renderScene(
   aspectRatio: VideoAspectRatio,
   startImage?: MediaBytes,
   references?: MediaBytes[],
+  generateAudio?: boolean,
 ): Promise<{ ok: true; clip: GeneratedClip } | { ok: false; code: string; blocked: boolean }> {
   const ask = {
     aspectRatio,
@@ -180,6 +202,7 @@ async function renderScene(
     ...ask,
     ...(animate && startImage ? { startImage } : {}),
     ...(references?.length ? { references } : {}),
+    ...(generateAudio ? { generateAudio } : {}),
   });
 
   const every = deps.pollEveryMs ?? POLL_EVERY_MS;
@@ -343,9 +366,14 @@ export function createVideoHandlers(deps: VideoHandlerDeps): Record<string, JobH
       // A committed storyboard is the plan, already approved at whatever beat count it was
       // drawn at (WP59) — it is filmed as-is, not re-truncated against a duration asked for
       // only now, which could differ from the one the storyboard was drawn to.
+      // A Storyboard board scene is one shot, already directed by the creator: filmed from their
+      // own words as one clip, never re-planned into several beats (the planner both splits it —
+      // only the first beat gets the keyframe — and rewrites it into its own shot spec).
       const plan = approved
         ? { scenes: approved, fallbackUsed: false }
-        : await planScenes({
+        : typeof input.storyboardSceneId === 'string'
+          ? { scenes: [prompt.text], fallbackUsed: false }
+          : await planScenes({
             prompt: prompt.text,
             config,
             targetDurationSeconds,
@@ -402,7 +430,7 @@ export function createVideoHandlers(deps: VideoHandlerDeps): Record<string, JobH
       // Off entirely (WP58) when the reel is not meant to be narrated: no TTS call is made, so
       // turning it off also costs nothing extra, not just sounding different.
       const speaking: Promise<Spoken> = wantsVoiceover
-        ? speak(deps, config, prompt.text, plan.scenes, plan.scenes.length, log)
+        ? speak(deps, config, prompt.text, plan.scenes, plan.scenes.length, log, routeLanguage(prompt.language).language)
         : Promise.resolve(undefined);
 
       let delivered = 0;
@@ -412,7 +440,11 @@ export function createVideoHandlers(deps: VideoHandlerDeps): Record<string, JobH
         // The approved still for this scene, when there is one. A storyboard drawn before
         // WP38 has no key to fetch, and those reels film from the words as they always did.
         const frame = frames.find((f) => f.index === index);
-        const startImage = frame ? await readFrame(deps, frame.key, log) : undefined;
+        const startImage = frame
+          ? await readFrame(deps, frame.key, log)
+          : index === 0 && typeof input.startImageKey === 'string'
+            ? await readFrame(deps, input.startImageKey, log)
+            : undefined;
         const filmingFrom = Date.now();
         say({
           key: `scene-${index}`,
@@ -432,6 +464,7 @@ export function createVideoHandlers(deps: VideoHandlerDeps): Record<string, JobH
           aspectRatio,
           startImage,
           references,
+          input.generateAudio === true,
         );
         if (!result.ok) {
           blocked ||= result.blocked;
@@ -440,11 +473,23 @@ export function createVideoHandlers(deps: VideoHandlerDeps): Record<string, JobH
         // An image checker takes images, so a clip is checked on frames sampled out of it
         // (plan section 6). Without a renderer there is no way to sample, and an unchecked
         // clip is never released.
-        const checked = await postCheckOutput(
-          { db: deps.db, moderation: deps.moderation, log },
-          job,
-          { media: await sampleFrames(deps.ffmpeg, result.clip.data, result.clip.durationSeconds) },
-        );
+        let checked: string | undefined;
+        try {
+          const media = await sampleFrames(deps.ffmpeg, result.clip.data, result.clip.durationSeconds);
+          checked = await postCheckOutput({ db: deps.db, moderation: deps.moderation, log }, job, {
+            media,
+          });
+        } catch (err) {
+          const isRenderFailure = err instanceof RenderFailed || (err instanceof Error && err.name === 'RenderFailed');
+          if (isRenderFailure && job.attemptCount < MAX_INFRA_RETRIES) {
+            log.warn(
+              { err: err.message, attempt: job.attemptCount },
+              'the clip could not be checked this time (ffmpeg, not a refusal); retrying the job shortly rather than losing it',
+            );
+            throw new JobRetry(new Date(Date.now() + INFRA_RETRY_DELAY_MS));
+          }
+          throw err;
+        }
         if (checked) {
           blocked = true;
           continue;
@@ -464,6 +509,20 @@ export function createVideoHandlers(deps: VideoHandlerDeps): Record<string, JobH
         });
         delivered += result.clip.durationSeconds;
         rendered.push({ data: result.clip.data, durationSeconds: result.clip.durationSeconds });
+
+        // The still this clip ends on, saved so a later generate call for the next Storyboard
+        // scene can be given it as a reference and continue from it (WP71). Best-effort: a
+        // scene that already rendered fine still completes even if its frame can't be saved.
+        if (typeof input.storyboardSceneId === 'string') {
+          try {
+            const still = await lastFrame(deps.ffmpeg, result.clip.data, result.clip.durationSeconds);
+            const stillKey = `${job.workspaceId}/scenes/${scene.outputId}/${scene.index}-lastframe.jpg`;
+            await deps.store.put(stillKey, still.data, still.mimeType);
+            await setSceneLastFrame(deps.db, job.workspaceId, input.storyboardSceneId, stillKey);
+          } catch (err) {
+            log.warn({ err }, 'could not save this scene\'s last frame; the next scene will not chain from it');
+          }
+        }
       }
 
       // Nothing usable came back: refunded in full, and blocked when that is why.
@@ -491,7 +550,15 @@ export function createVideoHandlers(deps: VideoHandlerDeps): Record<string, JobH
         spoken =
           rendered.length === plan.scenes.length
             ? optimistic
-            : await speak(deps, config, prompt.text, plan.scenes, rendered.length, log);
+            : await speak(
+                deps,
+                config,
+                prompt.text,
+                plan.scenes,
+                rendered.length,
+                log,
+                routeLanguage(prompt.language).language,
+              );
         if (optimistic && spoken !== optimistic) {
           log.info(
             { planned: plan.scenes.length, delivered: rendered.length },
@@ -526,6 +593,9 @@ export function createVideoHandlers(deps: VideoHandlerDeps): Record<string, JobH
         captions,
         reelFrame,
         log,
+        // The model's own sound was asked for, so it is kept through the cut rather than
+        // dropped the way every voiced reel drops a silent clip's track.
+        input.generateAudio === true,
       );
       say({
         key: 'reel',
@@ -636,6 +706,7 @@ async function renderReel(
   captions: string | undefined,
   reelFrame: ReelResolution,
   log: Parameters<JobHandler>[1],
+  carrySceneAudio = false,
 ): Promise<{ key: string; view: Record<string, unknown> } | undefined> {
   if (scenes.length === 0) return undefined;
   if (!(await ffmpegAvailable(deps.ffmpeg))) {
@@ -650,6 +721,7 @@ async function renderReel(
       captions,
       music: await deps.music?.(),
       logo: await deps.logo?.(workspaceId),
+      carrySceneAudio,
     });
     const key = `${workspaceId}/reels/${crypto.randomUUID()}.mp4`;
     const stored = await deps.store.put(key, reel.data, reel.mimeType);
@@ -681,6 +753,7 @@ async function speak(
   scenes: string[],
   delivered: number,
   log: Parameters<JobHandler>[1],
+  language: LanguageCode = 'en',
 ): Promise<
   | {
       audio: { data: Uint8Array };
@@ -691,7 +764,11 @@ async function speak(
     }
   | undefined
 > {
-  if (!deps.voice || delivered === 0) return undefined;
+  // The voice for the language the lines are written in: a Chinese line read by the English
+  // voice comes out as nonsense, so a language without its own voice falls back only when that
+  // language is English.
+  const voice = deps.voices?.[language] ?? (language === 'en' ? deps.voice : undefined);
+  if (!voice || delivered === 0) return undefined;
   const plan = await planVoiceover({
     prompt,
     // Only the scenes that arrived have anything to speak over.
@@ -705,10 +782,10 @@ async function speak(
     return undefined;
   }
   try {
-    const result = await deps.voice.synthesize({
+    const result = await voice.synthesize({
       segments: plan.lines,
       voice: '',
-      language: 'en',
+      language,
     });
     log.info(
       { seconds: result.durationSeconds, segments: plan.lines.length },
@@ -723,8 +800,8 @@ async function speak(
         lines: plan.lines,
         segmentStartsSeconds: result.segmentStartsSeconds,
         durationSeconds: result.durationSeconds,
-        adapter: deps.voice.key,
-        costInr: deps.voiceCostInr?.(deps.voice.key, plan.lines.join(' ').length) ?? 0,
+        adapter: voice.key,
+        costInr: deps.voiceCostInr?.(voice.key, plan.lines.join(' ').length) ?? 0,
       },
     };
   } catch (err) {

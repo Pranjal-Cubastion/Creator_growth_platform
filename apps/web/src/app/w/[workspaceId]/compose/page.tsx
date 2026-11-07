@@ -2,7 +2,9 @@ import { barColour, listAccounts } from '@cgp/core';
 import { scoped, workspaceProfiles } from '@cgp/db';
 import { getDb, getEnv } from '@/server/runtime';
 import { requireWorkspace } from '@/server/session';
+import { getT } from '@/i18n/server';
 import { ComposerLoader } from './composer-loader';
+import { composerMessages } from './composer.messages';
 
 /** "Behind the scenes" becomes #BehindTheScenes. */
 function hashtag(pillar: string) {
@@ -10,7 +12,10 @@ function hashtag(pillar: string) {
   return words.length ? `#${words.map((w) => w[0]?.toUpperCase() + w.slice(1)).join('')}` : null;
 }
 
-export const metadata = { title: 'Create post' };
+export async function generateMetadata() {
+  const t = await getT(composerMessages);
+  return { title: t('metaTitle') };
+}
 
 export default async function ComposePage({
   params,

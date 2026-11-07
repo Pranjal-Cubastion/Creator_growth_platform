@@ -148,6 +148,8 @@ const handlers = {
     // Chirp 3 HD (WP68): the cinematic tier the WP5 spike deliberately left for later. Timed
     // by packages/adapters/src/voice/google.ts's per-segment synthesis path, not SSML marks.
     voice: providers.voice['chirp3-hd-en-in'],
+    // Simplified Chinese content is spoken by the Mandarin voice of the same tier.
+    voices: { en: providers.voice['chirp3-hd-en-in'], zh: providers.voice['chirp3-hd-cmn-cn'] },
     voiceCostInr: providers.voiceCostInr,
     logo: (workspaceId) => workspaceLogo(db, providers.store, workspaceId),
   }),

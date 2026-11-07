@@ -6,7 +6,10 @@ export interface MediaBytes {
   mimeType: string;
 }
 
-/** English only for the demo. Adding a language is a routing and config change (plan section 3). */
-export const LANGUAGES = ['en'] as const;
+/**
+ * The languages generated content is written and spoken in: English and Simplified Chinese
+ * (docs/i18n.md). Adding a language is a routing and config change (plan section 3).
+ */
+export const LANGUAGES = ['en', 'zh'] as const;
 
 export type LanguageCode = (typeof LANGUAGES)[number];

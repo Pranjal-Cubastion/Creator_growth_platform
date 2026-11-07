@@ -12,6 +12,10 @@ export const storyboards = pgTable('storyboards', {
   id: id(),
   workspaceId: workspaceId(),
   name: text('name').notNull(),
+  /** The overall story (WP70) — included as context when compiling each scene's own prompt,
+   *  so Omni understands what the scene is part of, not just what happens in it alone. The
+   *  creator still writes each scene's specific action; this never replaces that. */
+  baseScript: text('base_script'),
   /** The stitched clip, once every scene has one and assembly has run (WP68). */
   finalVideoUrl: text('final_video_url'),
   finalOutputId: uuid('final_output_id').references(() => outputs.id),
@@ -41,10 +45,10 @@ export const storyboardScenes = pgTable(
     /** Fixed 8s for an Omni-generated clip; the real probed length for an uploaded one (WP68) —
      *  so assembly never has to re-probe, just read this column. */
     videoDurationSeconds: real('video_duration_seconds'),
-    /** A still the creator uploaded directly for this scene (WP69) — mutually exclusive with
-     *  videoUrl: held for videoDurationSeconds in the final video rather than animated, unlike
-     *  a reference image (which stays in `references`, above, for Omni to animate from). */
-    imageUrl: text('image_url'),
+    /** The still this scene's clip ends on, once generated (WP71) — fed to the next scene's
+     *  generation as a reference so it continues visually rather than cutting disconnectedly,
+     *  Google-Flow style. Null for an uploaded clip or a scene not yet generated. */
+    lastFrameKey: text('last_frame_key'),
     error: text('error'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

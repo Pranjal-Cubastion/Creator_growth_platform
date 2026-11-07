@@ -3,7 +3,11 @@
 import { LOOK_KEYS, LOOK_VOCABULARY, type LookKey, type TargetPlatform } from '@cgp/contracts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useT } from '@/i18n/client';
 import type { TemplateCard } from './template-picker';
+import { controlPanelMessages } from './control-panel.messages';
+
+type ControlPanelKey = keyof (typeof controlPanelMessages)['en'];
 
 // Every control in this bar maps to a real field the backend reads — no decorative chip that
 // mutates nothing (WP66). A control that only exists to look full belongs in a mockup, not a
@@ -234,11 +238,11 @@ export interface ControlPanelProps {
   onOpenMoreDialog: () => void;
 }
 
-const LOOK_LABELS: Record<LookKey, string> = {
-  camera: 'Camera',
-  lens: 'Lens',
-  focalLength: 'Focal length',
-  aperture: 'Aperture',
+const LOOK_LABELS: Record<LookKey, ControlPanelKey> = {
+  camera: 'lookCamera',
+  lens: 'lookLens',
+  focalLength: 'lookFocalLength',
+  aperture: 'lookAperture',
 };
 
 const SCRIPT_LENGTHS = [15, 30, 45, 60, 90];
@@ -249,13 +253,15 @@ const VIDEO_DURATIONS = [8, 16, 24, 32, 40, 48];
 const IMAGE_ASPECT_RATIOS = ['', '1:1', '4:5', '9:16', '16:9'];
 const VIDEO_ASPECT_RATIOS = ['', '9:16', '16:9'];
 
-const SCRIPT_TONES = [
-  'Default Profile Tone',
-  'Energetic & Punchy',
-  'Educational & Clear',
-  'Story-driven & Cinematic',
-  'Casual & Friendly',
-  'Bold & Opinionated',
+// The value is what the API is sent (English, read by the prompt writer); the key is its label.
+const DEFAULT_TONE = 'Default Profile Tone';
+const SCRIPT_TONES: Array<{ value: string; label: ControlPanelKey }> = [
+  { value: DEFAULT_TONE, label: 'toneDefaultProfile' },
+  { value: 'Energetic & Punchy', label: 'toneEnergetic' },
+  { value: 'Educational & Clear', label: 'toneEducational' },
+  { value: 'Story-driven & Cinematic', label: 'toneStory' },
+  { value: 'Casual & Friendly', label: 'toneCasual' },
+  { value: 'Bold & Opinionated', label: 'toneBold' },
 ];
 
 export function ControlPanel({
@@ -309,6 +315,7 @@ export function ControlPanel({
   const [activeDropdown, setActiveDropdown] = useState<{ name: string; rect: DOMRect } | null>(
     null,
   );
+  const t = useT(controlPanelMessages);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -338,18 +345,27 @@ export function ControlPanel({
     if (file) onUploadReference(file);
   }
 
-  function lookLabel(key: LookKey): string {
-    const option = LOOK_VOCABULARY[key].find((o) => o.id === look[key]);
-    return option ? option.label : LOOK_LABELS[key];
+  function optionLabel(option: { id: string; label: string }): string {
+    const messageKey = `look_${option.id}`;
+    return messageKey in controlPanelMessages.en
+      ? t(messageKey as ControlPanelKey)
+      : option.label;
   }
 
-  const activeKindTemplates = templates.filter((t) => {
-    if (kind === 'script') return t.outputType === 'script';
-    if (kind === 'image') return t.outputType === 'image' || t.outputType === 'thumbnail';
-    if (kind === 'video') return t.outputType === 'video';
+  function lookLabel(key: LookKey): string {
+    const option = LOOK_VOCABULARY[key].find((o) => o.id === look[key]);
+    return option ? optionLabel(option) : t(LOOK_LABELS[key]);
+  }
+
+  const toneKey = SCRIPT_TONES.find((o) => o.value === tone)?.label;
+
+  const activeKindTemplates = templates.filter((tmpl) => {
+    if (kind === 'script') return tmpl.outputType === 'script';
+    if (kind === 'image') return tmpl.outputType === 'image' || tmpl.outputType === 'thumbnail';
+    if (kind === 'video') return tmpl.outputType === 'video';
     return true;
   });
-  const selectedTemplate = templates.find((t) => t.id === selectedTemplateId);
+  const selectedTemplate = templates.find((tmpl) => tmpl.id === selectedTemplateId);
 
   const currentModelLabel =
     kind === 'video'
@@ -367,20 +383,20 @@ export function ControlPanel({
   const costDisplay =
     kind === 'video'
       ? cost?.videoSeconds
-        ? `${cost.videoSeconds}s`
+        ? t('seconds', { n: cost.videoSeconds })
         : '—'
       : cost
-        ? `${cost.credits} ${cost.credits === 1 ? 'credit' : 'credits'}`
+        ? t(cost.credits === 1 ? 'creditOne' : 'creditMany', { n: cost.credits })
         : '—';
 
   const placeholder =
     kind === 'video'
-      ? 'Describe the video you want to create…'
+      ? t('placeholderVideo')
       : kind === 'thumbnail_set'
-        ? 'Describe the thumbnail — who’s in it, the reaction, what it’s about…'
+        ? t('placeholderThumbnail')
         : kind === 'image'
-          ? 'Describe the image you want to create…'
-          : 'Describe the script you want to create… e.g. Our cold brew now ships across Jaipur';
+          ? t('placeholderImage')
+          : t('placeholderScript');
 
   const visual = kind === 'image' || kind === 'thumbnail_set' || kind === 'video';
   const aspectRatioOptions = kind === 'video' ? VIDEO_ASPECT_RATIOS : IMAGE_ASPECT_RATIOS;
@@ -410,9 +426,9 @@ export function ControlPanel({
                   onClick={(e) => toggleDropdown('scriptPlatform', e.currentTarget)}
                   className="tap-target h-7 px-2.5 rounded-lg bg-[#1c1d22]/90 border border-[#282931] flex items-center gap-1.5 cursor-pointer hover:bg-[#23242b] hover:border-[#383944] transition-colors select-none text-[11px]"
                 >
-                  <span className="text-[#7a7c87] font-medium">Platform</span>
+                  <span className="text-[#7a7c87] font-medium">{t('platform')}</span>
                   <span className={`font-medium ${platform ? 'text-white' : 'text-[#d4d4d8]'}`}>
-                    {platform ? platform.charAt(0).toUpperCase() + platform.slice(1) : 'Anywhere'}
+                    {platform ? platform.charAt(0).toUpperCase() + platform.slice(1) : t('anywhere')}
                   </span>
                   <ChevronDownSmall />
                 </button>
@@ -423,7 +439,7 @@ export function ControlPanel({
                       onClick={() => { onPlatformChange(null); setActiveDropdown(null); }}
                       className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs ${!platform ? 'bg-[#25262f] text-white font-medium' : 'text-[#a1a1aa] hover:bg-[#1f2027] hover:text-white'}`}
                     >
-                      Anywhere
+                      {t('anywhere')}
                     </button>
                     <button
                       type="button"
@@ -449,9 +465,9 @@ export function ControlPanel({
                   onClick={(e) => toggleDropdown('scriptLength', e.currentTarget)}
                   className="tap-target h-7 px-2.5 rounded-lg bg-[#1c1d22]/90 border border-[#282931] flex items-center gap-1.5 cursor-pointer hover:bg-[#23242b] hover:border-[#383944] transition-colors select-none text-[11px]"
                 >
-                  <span className="text-[#7a7c87] font-medium">Length</span>
+                  <span className="text-[#7a7c87] font-medium">{t('length')}</span>
                   <span className={`font-medium ${scriptLength ? 'text-white' : 'text-[#d4d4d8]'}`}>
-                    {scriptLength ? `${scriptLength}s` : 'Default'}
+                    {scriptLength ? t('seconds', { n: scriptLength }) : t('default')}
                   </span>
                   <ChevronDownSmall />
                 </button>
@@ -462,7 +478,7 @@ export function ControlPanel({
                       onClick={() => { onScriptLengthChange(null); setActiveDropdown(null); }}
                       className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs ${scriptLength === null ? 'bg-[#25262f] text-white font-medium' : 'text-[#a1a1aa] hover:bg-[#1f2027] hover:text-white'}`}
                     >
-                      Default
+                      {t('default')}
                     </button>
                     {SCRIPT_LENGTHS.map((len) => (
                       <button
@@ -471,7 +487,7 @@ export function ControlPanel({
                         onClick={() => { onScriptLengthChange(len); setActiveDropdown(null); }}
                         className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs ${scriptLength === len ? 'bg-[#25262f] text-white font-medium' : 'text-[#a1a1aa] hover:bg-[#1f2027] hover:text-white'}`}
                       >
-                        {len}s
+                        {t('seconds', { n: len })}
                       </button>
                     ))}
                   </Panel>
@@ -484,19 +500,19 @@ export function ControlPanel({
                   onClick={(e) => toggleDropdown('scriptTone', e.currentTarget)}
                   className="tap-target h-7 px-2.5 rounded-lg bg-[#1c1d22]/90 border border-[#282931] flex items-center gap-1.5 cursor-pointer hover:bg-[#23242b] hover:border-[#383944] transition-colors select-none text-[11px]"
                 >
-                  <span className="text-[#7a7c87] font-medium">Tone</span>
+                  <span className="text-[#7a7c87] font-medium">{t('tone')}</span>
                   <span className={`font-medium truncate max-w-28 ${tone ? 'text-white' : 'text-[#d4d4d8]'}`}>
-                    {tone || profileTone || 'Default Tone'}
+                    {(toneKey ? t(toneKey) : tone) || profileTone || t('defaultTone')}
                   </span>
                   <ChevronDownSmall />
                 </button>
                 {activeDropdown?.name === 'scriptTone' ? (
                   <DropdownList
                     anchor={activeDropdown.rect}
-                    options={SCRIPT_TONES}
-                    selected={tone || 'Default Profile Tone'}
-                    onSelect={(t) => {
-                      onToneChange(t === 'Default Profile Tone' ? '' : t);
+                    options={SCRIPT_TONES.map((o) => ({ value: o.value, label: t(o.label) }))}
+                    selected={tone || DEFAULT_TONE}
+                    onSelect={(value) => {
+                      onToneChange(value === DEFAULT_TONE ? '' : value);
                       setActiveDropdown(null);
                     }}
                   />
@@ -510,9 +526,9 @@ export function ControlPanel({
                   className="tap-target h-7 px-2.5 rounded-lg bg-[#1c1d22]/90 border border-[#282931] flex items-center gap-1.5 cursor-pointer hover:bg-[#23242b] hover:border-[#383944] transition-colors select-none text-[11px]"
                 >
                   <span className="text-[#727480]"><StyleIcon /></span>
-                  <span className="text-[#7a7c87] font-medium">Template</span>
+                  <span className="text-[#7a7c87] font-medium">{t('template')}</span>
                   <span className={`font-medium truncate max-w-28 ${selectedTemplate ? 'text-white' : 'text-[#d4d4d8]'}`}>
-                    {selectedTemplate ? selectedTemplate.title : 'Default'}
+                    {selectedTemplate ? selectedTemplate.title : t('default')}
                   </span>
                   <ChevronDownSmall />
                 </button>
@@ -523,7 +539,7 @@ export function ControlPanel({
                       onClick={() => { onSelectTemplate(null); setActiveDropdown(null); }}
                       className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs ${!selectedTemplateId ? 'bg-[#25262f] text-white font-medium' : 'text-[#a1a1aa] hover:bg-[#1f2027] hover:text-white'}`}
                     >
-                      Default
+                      {t('default')}
                     </button>
                     {activeKindTemplates.map((tmpl) => (
                       <button
@@ -544,7 +560,7 @@ export function ControlPanel({
                 onClick={onOpenMoreDialog}
                 className="tap-target h-7 px-2.5 rounded-lg bg-[#1c1d22]/90 border border-[#282931] flex items-center gap-1.5 cursor-pointer hover:bg-[#23242b] hover:border-[#383944] transition-colors select-none text-[11px] text-[#7a7c87] hover:text-white"
               >
-                More
+                {t('more')}
               </button>
             </>
           ) : (
@@ -556,9 +572,9 @@ export function ControlPanel({
                   className="tap-target h-7 px-2.5 rounded-lg bg-[#1c1d22]/90 border border-[#282931] flex items-center gap-1.5 cursor-pointer hover:bg-[#23242b] hover:border-[#383944] transition-colors select-none text-[11px]"
                 >
                   <span className="text-[#727480]"><StyleIcon /></span>
-                  <span className="text-[#7a7c87] font-medium">Template</span>
+                  <span className="text-[#7a7c87] font-medium">{t('template')}</span>
                   <span className={`font-medium truncate max-w-28 ${selectedTemplate ? 'text-white' : 'text-[#d4d4d8]'}`}>
-                    {selectedTemplate ? selectedTemplate.title : 'Default'}
+                    {selectedTemplate ? selectedTemplate.title : t('default')}
                   </span>
                   <ChevronDownSmall />
                 </button>
@@ -569,16 +585,16 @@ export function ControlPanel({
                       onClick={() => { onSelectTemplate(null); setActiveDropdown(null); }}
                       className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs ${!selectedTemplateId ? 'bg-[#25262f] text-white font-medium' : 'text-[#a1a1aa] hover:bg-[#1f2027] hover:text-white'}`}
                     >
-                      Default
+                      {t('default')}
                     </button>
-                    {activeKindTemplates.map((t) => (
+                    {activeKindTemplates.map((tmpl) => (
                       <button
-                        key={t.id}
+                        key={tmpl.id}
                         type="button"
-                        onClick={() => { onSelectTemplate(t.id); setActiveDropdown(null); }}
-                        className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs ${selectedTemplateId === t.id ? 'bg-[#25262f] text-white font-medium' : 'text-[#a1a1aa] hover:bg-[#1f2027] hover:text-white'}`}
+                        onClick={() => { onSelectTemplate(tmpl.id); setActiveDropdown(null); }}
+                        className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs ${selectedTemplateId === tmpl.id ? 'bg-[#25262f] text-white font-medium' : 'text-[#a1a1aa] hover:bg-[#1f2027] hover:text-white'}`}
                       >
-                        {t.title}
+                        {tmpl.title}
                       </button>
                     ))}
                     <div className="border-t border-[#25262f] my-1" />
@@ -587,7 +603,7 @@ export function ControlPanel({
                       onClick={() => { onOpenTemplatesDialog(); setActiveDropdown(null); }}
                       className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs text-accent hover:bg-[#1f2027]"
                     >
-                      Browse all templates…
+                      {t('browseAllTemplates')}
                     </button>
                   </Panel>
                 ) : null}
@@ -603,9 +619,9 @@ export function ControlPanel({
                     className="tap-target h-7 px-2.5 rounded-lg bg-[#1c1d22]/90 border border-[#282931] flex items-center gap-1.5 cursor-pointer hover:bg-[#23242b] hover:border-[#383944] transition-colors select-none text-[11px]"
                   >
                     <span className="text-[#727480]"><CameraLookIcon /></span>
-                    <span className="text-[#7a7c87] font-medium">{LOOK_LABELS[key]}</span>
+                    <span className="text-[#7a7c87] font-medium">{t(LOOK_LABELS[key])}</span>
                     <span className={`font-medium truncate max-w-28 ${look[key] ? 'text-white' : 'text-[#d4d4d8]'}`}>
-                      {look[key] ? lookLabel(key) : 'Template decides'}
+                      {look[key] ? lookLabel(key) : t('templateDecides')}
                     </span>
                     <ChevronDownSmall />
                   </button>
@@ -616,7 +632,7 @@ export function ControlPanel({
                         onClick={() => { onLookChange(key, undefined); setActiveDropdown(null); }}
                         className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs ${!look[key] ? 'bg-[#25262f] text-white font-medium' : 'text-[#a1a1aa] hover:bg-[#1f2027] hover:text-white'}`}
                       >
-                        Template decides
+                        {t('templateDecides')}
                       </button>
                       {LOOK_VOCABULARY[key].map((option) => (
                         <button
@@ -625,7 +641,7 @@ export function ControlPanel({
                           onClick={() => { onLookChange(key, option.id); setActiveDropdown(null); }}
                           className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs ${look[key] === option.id ? 'bg-[#25262f] text-white font-medium' : 'text-[#a1a1aa] hover:bg-[#1f2027] hover:text-white'}`}
                         >
-                          {option.label}
+                          {optionLabel(option)}
                         </button>
                       ))}
                     </Panel>
@@ -638,7 +654,7 @@ export function ControlPanel({
                 onClick={onOpenMoreDialog}
                 className="tap-target h-7 px-2.5 rounded-lg bg-[#1c1d22]/90 border border-[#282931] flex items-center gap-1.5 cursor-pointer hover:bg-[#23242b] hover:border-[#383944] transition-colors select-none text-[11px] text-[#7a7c87] hover:text-white"
               >
-                More
+                {t('more')}
               </button>
             </>
           )}
@@ -651,7 +667,8 @@ export function ControlPanel({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={referenceUploading || referenceImages.length >= 3}
-              title="Add reference image"
+              title={t('addReference')}
+              aria-label={t('addReference')}
               className="tap-target size-10 sm:size-11 rounded-xl bg-[#1c1d22] border border-[#282931] flex items-center justify-center cursor-pointer hover:bg-[#24252d] hover:border-[#383946] text-[#71737e] hover:text-[#f4f4f5] transition-all disabled:opacity-40 disabled:cursor-not-allowed group"
             >
               {referenceUploading ? (
@@ -671,7 +688,8 @@ export function ControlPanel({
                   type="button"
                   onClick={() => onRemoveReference(idx)}
                   className="absolute inset-0 bg-black/70 flex items-center justify-center text-white opacity-0 group-hover:opacity-100 transition-opacity text-xs font-bold"
-                  title="Remove image"
+                  title={t('removeImage')}
+                  aria-label={t('removeImage')}
                 >
                   ✕
                 </button>
@@ -697,7 +715,8 @@ export function ControlPanel({
           <button
             type="button"
             onClick={onOpenPromptDisclosure}
-            title="Inspect compiled prompt & rules"
+            title={t('inspectPrompt')}
+            aria-label={t('inspectPrompt')}
             className="tap-target size-9 rounded-xl bg-[#1c1d22] border border-[#282931] flex items-center justify-center text-[#787a86] hover:text-white hover:border-[#383944] transition-colors shrink-0"
           >
             <EyeIconSmall />
@@ -716,7 +735,7 @@ export function ControlPanel({
                 }`}
             >
               <ScriptIconSmall />
-              <span>Script</span>
+              <span>{t('kindScript')}</span>
             </button>
             <button
               type="button"
@@ -727,7 +746,7 @@ export function ControlPanel({
                 }`}
             >
               <ImageIconSmall />
-              <span>Image</span>
+              <span>{t('kindImage')}</span>
             </button>
             <button
               type="button"
@@ -738,7 +757,7 @@ export function ControlPanel({
                 }`}
             >
               <ThumbnailIconSmall />
-              <span>Thumbnail</span>
+              <span>{t('kindThumbnail')}</span>
             </button>
             <button
               type="button"
@@ -749,14 +768,15 @@ export function ControlPanel({
                 }`}
             >
               <VideoIconSmall />
-              <span>Video</span>
+              <span>{t('kindVideo')}</span>
             </button>
           </div>
 
           <button
             type="button"
             onClick={onOpenKindsDialog}
-            title="Browse all generators & templates"
+            title={t('browseGenerators')}
+            aria-label={t('browseGenerators')}
             className="tap-target size-7 sm:size-7.5 rounded-lg bg-[#1c1d22] border border-[#282931] flex items-center justify-center text-[#787a86] hover:text-white hover:border-[#383944] transition-colors shrink-0"
           >
             <GridIconSmall />
@@ -782,7 +802,7 @@ export function ControlPanel({
                         onClick={() => { onVideoModelChange('veo-3.1-lite'); setActiveDropdown(null); }}
                         className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs ${videoModel === 'veo-3.1-lite' ? 'bg-[#25262f] text-white font-medium' : 'text-[#a1a1aa] hover:bg-[#1f2027] hover:text-white'}`}
                       >
-                        <span>Veo 3.1 Lite (current)</span>
+                        <span>{t('modelCurrent', { name: 'Veo 3.1 Lite' })}</span>
                       </button>
                       <button
                         type="button"
@@ -832,7 +852,7 @@ export function ControlPanel({
                 className="tap-target h-7 sm:h-7.5 px-2.5 rounded-lg bg-[#1c1d22] border border-[#282931] flex items-center gap-1.5 text-xs font-medium text-[#e4e4e7] hover:border-[#383944] transition-colors cursor-pointer select-none"
               >
                 <AspectRatioIconSmall />
-                <span>{aspectRatio || 'Platform decides'}</span>
+                <span>{aspectRatio || t('platformDecides')}</span>
                 <ChevronDownSmall />
               </button>
               {activeDropdown?.name === 'ratio' ? (
@@ -844,7 +864,7 @@ export function ControlPanel({
                       onClick={() => { onAspectRatioChange(r); setActiveDropdown(null); }}
                       className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs ${aspectRatio === r ? 'bg-[#25262f] text-white font-medium' : 'text-[#a1a1aa] hover:bg-[#1f2027] hover:text-white'}`}
                     >
-                      {r || 'Platform decides'}
+                      {r || t('platformDecides')}
                     </button>
                   ))}
                 </Panel>
@@ -859,7 +879,7 @@ export function ControlPanel({
                 onClick={(e) => toggleDropdown('videoDuration', e.currentTarget)}
                 className="tap-target h-7 sm:h-7.5 px-2 rounded-lg bg-[#1c1d22] border border-[#282931] flex items-center gap-1 text-xs font-medium text-[#e4e4e7] hover:border-[#383944] transition-colors cursor-pointer select-none"
               >
-                <span>{videoDuration}s</span>
+                <span>{t('seconds', { n: videoDuration })}</span>
                 <ChevronDownSmall />
               </button>
               {activeDropdown?.name === 'videoDuration' ? (
@@ -871,7 +891,7 @@ export function ControlPanel({
                       onClick={() => { onVideoDurationChange(d); setActiveDropdown(null); }}
                       className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs ${videoDuration === d ? 'bg-[#25262f] text-white font-medium' : 'text-[#a1a1aa] hover:bg-[#1f2027] hover:text-white'}`}
                     >
-                      {d}s
+                      {t('seconds', { n: d })}
                     </button>
                   ))}
                 </Panel>
@@ -885,6 +905,7 @@ export function ControlPanel({
                 type="button"
                 onClick={() => onCountChange(Math.max(1, count - 1))}
                 disabled={count <= 1}
+                aria-label={t('decreaseCount')}
                 className="px-1 text-[#787a86] hover:text-white disabled:opacity-30 disabled:cursor-not-allowed font-bold"
               >
                 -
@@ -894,6 +915,7 @@ export function ControlPanel({
                 type="button"
                 onClick={() => onCountChange(Math.min(4, count + 1))}
                 disabled={count >= 4}
+                aria-label={t('increaseCount')}
                 className="px-1 text-[#787a86] hover:text-white disabled:opacity-30 disabled:cursor-not-allowed font-bold"
               >
                 +
@@ -906,29 +928,29 @@ export function ControlPanel({
             onClick={() => onRefineChange(!refine)}
             title={
               refine
-                ? 'Polishes the brief before generating. Off: what you typed is sent as is.'
-                : 'Sending exactly what you typed, unpolished.'
+                ? t('refineOnTitle')
+                : t('refineOffTitle')
             }
             className={`tap-target h-7 sm:h-7.5 px-2.5 rounded-lg border flex items-center gap-1.5 text-xs font-medium transition-all select-none shrink-0 ${refine
               ? 'border-accent bg-accent/15 text-white'
               : 'border-[#282931] bg-[#1c1d22] text-[#787a86] hover:text-white'
               }`}
           >
-            <span>{refine ? 'Refine prompt' : 'Refine off'}</span>
+            <span>{refine ? t('refinePrompt') : t('refineOff')}</span>
           </button>
 
           {kind === 'video' ? (
             <button
               type="button"
               onClick={() => onVoiceoverChange(!voiceover)}
-              title="Voiceover audio generation"
+              title={t('voiceoverTitle')}
               className={`tap-target h-7 sm:h-7.5 px-2.5 rounded-lg border flex items-center gap-1.5 text-xs font-medium transition-all select-none shrink-0 ${voiceover
                 ? 'border-accent bg-accent/15 text-white'
                 : 'border-[#282931] bg-[#1c1d22] text-[#787a86] hover:text-white'
                 }`}
             >
               <MicIconSmall />
-              <span>Voiceover</span>
+              <span>{t('voiceover')}</span>
             </button>
           ) : null}
 
@@ -937,11 +959,11 @@ export function ControlPanel({
               type="button"
               onClick={onStoryboardFirst}
               disabled={busy === 'starting' || !canGo}
-              title="Generate a multi-scene storyboard first"
+              title={t('storyboardTitle')}
               className="tap-target h-7 sm:h-7.5 px-2.5 rounded-lg border border-[#282931] bg-[#1c1d22] hover:bg-[#25262f] text-[#d4d4d8] hover:text-white flex items-center gap-1.5 text-xs font-medium transition-colors shrink-0 disabled:opacity-40"
             >
-              <span>Storyboard</span>
-              {storyboardCost !== null && <span className="text-[#a1a1aa] font-mono text-[10px]">({storyboardCost}c)</span>}
+              <span>{t('storyboard')}</span>
+              {storyboardCost !== null && <span className="text-[#a1a1aa] font-mono text-[10px]">{t('storyboardCost', { n: storyboardCost })}</span>}
             </button>
           ) : null}
         </div>
@@ -966,16 +988,16 @@ export function ControlPanel({
         </span>
         <span className="text-[13px] sm:text-sm font-bold tracking-tight text-black leading-tight">
           {busy === 'starting'
-            ? 'Starting…'
+            ? t('starting')
             : busy === 'compiling'
-              ? 'Compiling…'
+              ? t('compiling')
               : kind === 'script'
-                ? 'Write'
+                ? t('write')
                 : kind === 'video'
                   ? storyboardId
-                    ? 'Film Story'
-                    : 'Film'
-                  : 'Generate'}
+                    ? t('filmStory')
+                    : t('film')
+                  : t('generate')}
         </span>
         <span className="text-[11px] font-semibold text-black/80 font-mono tabular-nums leading-tight">
           {costDisplay}
@@ -992,25 +1014,25 @@ function DropdownList({
   onSelect,
 }: {
   anchor: DOMRect;
-  options: string[];
+  options: Array<{ value: string; label: string }>;
   selected: string;
   onSelect: (option: string) => void;
 }) {
   return (
     <Panel anchor={anchor} className="max-h-56 w-44 overflow-y-auto rounded-xl border border-[#2d2e36] bg-[#16171b] p-1 shadow-2xl backdrop-blur-xl no-scrollbar">
       {options.map((option) => {
-        const isSelected = selected === option;
+        const isSelected = selected === option.value;
         return (
           <button
-            key={option}
+            key={option.value}
             type="button"
-            onClick={() => onSelect(option)}
+            onClick={() => onSelect(option.value)}
             className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs transition-colors flex items-center justify-between ${isSelected
               ? 'bg-[#25262f] text-white font-medium'
               : 'text-[#a1a1aa] hover:bg-[#1f2027] hover:text-white'
               }`}
           >
-            <span>{option}</span>
+            <span>{option.label}</span>
             {isSelected && <span className="text-[#22c55e]">✓</span>}
           </button>
         );

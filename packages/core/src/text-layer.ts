@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Resvg } from '@resvg/resvg-js';
 import {
@@ -18,6 +18,7 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import { BRAND_FONTS } from './brand-kit';
 import type { InputIssue } from './generators/registry';
+import { breakTokens, CJK_FONT_FAMILY, hasCjk, joinTokens } from './render/cjk';
 import { fontDir } from './render/fonts';
 
 // The text layer (D12, invariant 12): a spec of vector text blocks, measured and wrapped with
@@ -30,6 +31,9 @@ const FONT_FILES: Record<string, { regular: string; bold: string }> = {
     regular: 'NotoSansDevanagari-Regular.ttf',
     bold: 'NotoSansDevanagari-Bold.ttf',
   },
+  // Simplified Chinese (docs/i18n.md). Never picked by name for Latin text; any block with
+  // Chinese in it is drawn in this face, since the others have no Chinese glyphs.
+  [CJK_FONT_FAMILY]: { regular: 'NotoSansSC-Regular.otf', bold: 'NotoSansSC-Bold.otf' },
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -63,6 +67,11 @@ export const textLayerSchema = z.object({
 
 const fonts = new Map<string, Font>();
 
+/** A deployment without the Chinese face still draws Latin text rather than failing. */
+function cjkFontInstalled(): boolean {
+  return existsSync(join(fontDir(), FONT_FILES[CJK_FONT_FAMILY]!.regular));
+}
+
 function fontFile(family: string, bold: boolean): string {
   const files = FONT_FILES[family] ?? FONT_FILES.Poppins;
   if (!files) throw new Error('No fonts are installed');
@@ -91,17 +100,19 @@ function measure(font: Font, text: string, fontSize: number): number {
 export function wrapText(font: Font, text: string, fontSize: number, maxWidth: number): string[] {
   const lines: string[] = [];
   for (const paragraph of text.split('\n')) {
-    let line = '';
-    for (const word of paragraph.trim().split(/\s+/).filter(Boolean)) {
-      const candidate = line ? `${line} ${word}` : word;
-      if (line && measure(font, candidate, fontSize) > maxWidth) {
-        lines.push(line);
-        line = word;
+    // Words for Latin text; single characters for Chinese, which has no spaces to break at.
+    const tokens = breakTokens(paragraph);
+    let line: typeof tokens = [];
+    for (const token of tokens) {
+      const candidate = [...line, token];
+      if (line.length > 0 && measure(font, joinTokens(candidate), fontSize) > maxWidth) {
+        lines.push(joinTokens(line));
+        line = [{ ...token, spaced: false }];
       } else {
         line = candidate;
       }
     }
-    lines.push(line);
+    lines.push(joinTokens(line));
   }
   return lines;
 }
@@ -123,7 +134,8 @@ function anchorFor(align: TextAlign): string {
 }
 
 function blockSvg(block: TextLayerBlock, width: number, height: number): string {
-  const font = loadFont(fontFile(block.font, block.bold));
+  const family = hasCjk(block.text) && cjkFontInstalled() ? CJK_FONT_FAMILY : block.font;
+  const font = loadFont(fontFile(family, block.bold));
   const size = block.fontSize * height;
   const boxWidth = block.width * width;
   const lines = wrapText(font, block.text, size, boxWidth);
@@ -146,7 +158,7 @@ function blockSvg(block: TextLayerBlock, width: number, height: number): string 
       // The baseline sits about four fifths down the line box for these faces.
       const y = top + i * lineHeight + size * 0.8;
       return (
-        `<text x="${anchorX}" y="${y}" font-family="${block.font}" ` +
+        `<text x="${anchorX}" y="${y}" font-family="${family}" ` +
         `font-size="${size}" font-weight="${block.bold ? 700 : 400}" ` +
         `fill="${block.colour}" text-anchor="${anchorFor(block.align)}" ` +
         `xml:space="preserve">${escapeXml(line)}</text>`

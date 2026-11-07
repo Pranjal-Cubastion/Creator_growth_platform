@@ -5,7 +5,12 @@ import type { TargetPlatform } from '@cgp/contracts';
 import { Avatar, Badge } from '@cgp/ui';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
-import { STATUS_BADGE, STATUS_TEXT } from '@/lib/post-status';
+import { useLanguageTag, useT } from '@/i18n/client';
+import type { Translate } from '@/i18n/define';
+import { postStatusMessages, STATUS_BADGE } from '@/lib/post-status';
+import { syncCentreMessages } from './sync-centre.messages';
+
+type T = Translate<typeof syncCentreMessages.en>;
 
 // Sync centre (S-20, WP35): what is publishing, what just tried, and what the platform said
 // about it in its own words.
@@ -17,17 +22,15 @@ const RING: Record<TargetPlatform, string> = {
 };
 
 /** What a person should do about each status that is waiting on one. */
-const WHAT_TO_DO: Partial<Record<SyncAttempt['status'], string>> = {
-  reauth_required:
-    'The account needs reconnecting before this can go out. Nothing is retried until it is.',
-  needs_verification:
-    'The worker stopped during the publish call, so nobody knows whether the post went out. Check the account. It is never retried on its own, because posting twice is worse than posting late.',
-  failed: 'Not sent, and not coming back on its own.',
+const WHAT_TO_DO: Partial<Record<SyncAttempt['status'], keyof typeof syncCentreMessages.en>> = {
+  reauth_required: 'adviceReauth',
+  needs_verification: 'adviceVerify',
+  failed: 'adviceFailed',
 };
 
-function when(iso: string) {
+function when(iso: string, tag: string) {
   const at = new Date(iso);
-  return at.toLocaleString('en-IN', {
+  return at.toLocaleString(tag, {
     day: 'numeric',
     month: 'short',
     // Only when it is not this year: without it, a time twelve months away reads as today.
@@ -38,16 +41,20 @@ function when(iso: string) {
 }
 
 /** "in 4 minutes" for something close, a clock time for anything further out. */
-function untilText(iso: string) {
+function untilText(iso: string, t: T, tag: string) {
   const seconds = Math.round((new Date(iso).getTime() - Date.now()) / 1000);
-  if (seconds <= 0) return 'any moment';
-  if (seconds < 90) return `in ${seconds}s`;
-  if (seconds < 3600) return `in ${Math.round(seconds / 60)} min`;
-  return `at ${when(iso)}`;
+  if (seconds <= 0) return t('anyMoment');
+  if (seconds < 90) return t('inSeconds', { n: seconds });
+  if (seconds < 3600) return t('inMinutes', { n: Math.round(seconds / 60) });
+  return t('atTime', { time: when(iso, tag) });
 }
 
 function Attempt({ attempt }: { attempt: SyncAttempt }) {
-  const advice = WHAT_TO_DO[attempt.status];
+  const t = useT(syncCentreMessages);
+  const tag = useLanguageTag();
+  const statusT = useT(postStatusMessages);
+  const adviceKey = WHAT_TO_DO[attempt.status];
+  const advice = adviceKey ? t(adviceKey) : null;
   return (
     <article className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4">
       <div className="flex items-start gap-3">
@@ -57,11 +64,11 @@ function Attempt({ attempt }: { attempt: SyncAttempt }) {
             <span className="text-sm font-medium text-ink">{attempt.account}</span>
             <span className="text-xs text-muted">{NAMES[attempt.platform]}</span>
             <Badge tone={STATUS_BADGE[attempt.status]} className="ml-auto">
-              {STATUS_TEXT[attempt.status]}
+              {statusT(attempt.status)}
             </Badge>
           </div>
           <p className="mt-1 line-clamp-2 text-sm text-muted" title={attempt.text}>
-            {attempt.text || 'No caption'}
+            {attempt.text || t('noCaption')}
           </p>
         </div>
       </div>
@@ -90,14 +97,19 @@ function Attempt({ attempt }: { attempt: SyncAttempt }) {
             went out first time is noise. */}
         {attempt.attempt > 1 ? (
           <span>
-            Attempt {Math.min(attempt.attempt, attempt.maxAttempts)} of {attempt.maxAttempts}
+            {t('attemptOf', {
+              n: Math.min(attempt.attempt, attempt.maxAttempts),
+              max: attempt.maxAttempts,
+            })}
           </span>
         ) : null}
         <span title={new Date(attempt.updatedAt).toISOString()}>
-          Last tried {when(attempt.updatedAt)}
+          {t('lastTried', { time: when(attempt.updatedAt, tag) })}
         </span>
         {attempt.nextAttemptAt ? (
-          <span className="text-hot">Trying again {untilText(attempt.nextAttemptAt)}</span>
+          <span className="text-hot">
+            {t('tryingAgain', { when: untilText(attempt.nextAttemptAt, t, tag) })}
+          </span>
         ) : null}
         {attempt.permalink ? (
           <a
@@ -106,7 +118,7 @@ function Attempt({ attempt }: { attempt: SyncAttempt }) {
             rel="noreferrer noopener"
             className="tap-target ml-auto text-accent hover:underline"
           >
-            View post ↗
+            {t('viewPost')}
           </a>
         ) : null}
       </div>
@@ -142,6 +154,7 @@ function Group({
 export function SyncCentre({ workspaceId }: { workspaceId: string }) {
   const [sync, setSync] = useState<SyncView | null>(null);
   const [failed, setFailed] = useState(false);
+  const t = useT(syncCentreMessages);
 
   useEffect(() => {
     let stopped = false;
@@ -177,13 +190,13 @@ export function SyncCentre({ workspaceId }: { workspaceId: string }) {
     <div className="flex max-w-3xl flex-col gap-6">
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <h1 className="text-title font-display font-semibold text-ink">Sync centre</h1>
+          <h1 className="text-title font-display font-semibold text-ink">{t('title')}</h1>
           <p className="mt-1 text-sm text-muted">
-            Every attempt to put a post on a platform, and what the platform said back.
+            {t('subtitle')}
           </p>
         </div>
         <span className="text-xs text-muted" aria-live="polite">
-          {failed ? 'Could not load' : sync === null ? 'Loading…' : 'Live'}
+          {failed ? t('couldNotLoad') : sync === null ? t('loading') : t('live')}
         </span>
       </header>
 
@@ -191,27 +204,27 @@ export function SyncCentre({ workspaceId }: { workspaceId: string }) {
         <div className="h-40 animate-pulse rounded-2xl border border-line bg-surface" />
       ) : nothing ? (
         <div className="rounded-2xl border border-line bg-surface px-6 py-10 text-center">
-          <p className="text-sm text-ink">Nothing has been published from this workspace yet.</p>
+          <p className="text-sm text-ink">{t('nothingYet')}</p>
           <Link
             href={`/w/${workspaceId}/compose`}
             className="mt-4 inline-flex h-11 items-center rounded-xl bg-accent px-5 text-sm font-medium text-accent-ink transition hover:opacity-90"
           >
-            Write a post
+            {t('writePost')}
           </Link>
         </div>
       ) : (
         <>
           <Group
-            title="Needs you"
-            hint="Nothing moves these without a decision."
+            title={t('needsYou')}
+            hint={t('needsYouHint')}
             attempts={sync.stuck}
           />
           <Group
-            title="In flight"
-            hint="With the worker now, or coming back on its own."
+            title={t('inFlight')}
+            hint={t('inFlightHint')}
             attempts={sync.inFlight}
           />
-          <Group title="Recent" hint="Where the last attempts ended." attempts={sync.recent} />
+          <Group title={t('recent')} hint={t('recentHint')} attempts={sync.recent} />
         </>
       )}
     </div>

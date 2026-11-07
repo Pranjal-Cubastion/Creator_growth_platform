@@ -149,9 +149,10 @@ export function createVeoVideo(options: VeoOptions): VideoAdapter {
               sampleCount: 1,
               ...(request.negativePrompt ? { negativePrompt: request.negativePrompt } : {}),
               ...(request.seed === undefined ? {} : { seed: request.seed }),
-              // Voiceover and music are added in the render, and audio is billed at a higher
-              // rate: the plan prices video only (plan section 6).
-              generateAudio: false,
+              // Off by default — voiceover and music are added in the render, and audio is
+              // billed at a higher rate (plan section 6). A Storyboard scene asks for it, since
+              // its sound effects are part of the scene rather than something layered on.
+              generateAudio: request.generateAudio ?? false,
             },
           }),
         );

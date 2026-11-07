@@ -2,6 +2,8 @@
 
 import type { JobStage } from '@cgp/contracts';
 import { cx, Progress } from '@cgp/ui';
+import { useT } from '@/i18n/client';
+import { workLedgerMessages } from './work-ledger.messages';
 
 /**
  * What is happening, while it happens (WP44).
@@ -16,27 +18,28 @@ import { cx, Progress } from '@cgp/ui';
  * two a minute and we read it off the provider.
  */
 export function WorkLedger({ stages, className }: { stages: JobStage[]; className?: string }) {
+  const t = useT(workLedgerMessages);
   if (stages.length === 0) return null;
   const active = stages.find((stage) => stage.status === 'working' || stage.status === 'waiting');
   const counted = active?.total ? { value: (active.index ?? 1) - 1, max: active.total } : undefined;
 
   return (
     <section
-      aria-label="What is happening"
+      aria-label={t('region')}
       className={cx('flex flex-col gap-3 rounded-2xl border border-line bg-surface p-5', className)}
     >
       <header className="flex items-baseline justify-between gap-3">
-        <h2 className="text-label font-medium uppercase tracking-wide text-muted">Working</h2>
+        <h2 className="text-label font-medium uppercase tracking-wide text-muted">{t('working')}</h2>
         {active?.total ? (
           <span className="text-caption font-mono tabular-nums text-faint">
-            {active.index} of {active.total}
+            {t('count', { index: active.index ?? '', total: active.total })}
           </span>
         ) : null}
       </header>
 
       {/* Determinate only when the parts can be counted, which for frames and scenes they can. */}
       <Progress
-        label={active?.label ?? 'Working'}
+        label={active?.label ?? t('working')}
         {...(counted ? { value: counted.value, max: counted.max } : {})}
       />
 
@@ -56,11 +59,11 @@ export function WorkLedger({ stages, className }: { stages: JobStage[]; classNam
                 {stage.total ? (
                   <span className="text-muted">
                     {' '}
-                    {stage.index} of {stage.total}
+                    {t('count', { index: stage.index ?? '', total: stage.total })}
                   </span>
                 ) : null}
                 {stage.seconds !== undefined && stage.status === 'done' ? (
-                  <span className="text-faint"> · {stage.seconds}s</span>
+                  <span className="text-faint"> · {t('seconds', { n: stage.seconds })}</span>
                 ) : null}
               </p>
               {stage.note ? <p className="text-caption text-faint">{stage.note}</p> : null}
