@@ -334,6 +334,8 @@ const video = register({
     storyboardSceneId: z.uuid().optional(),
     /** A Storyboard scene's own keyframe, filmed as the literal first frame (image-to-video). */
     startImageKey: z.string().min(1).optional(),
+    /** The next Storyboard scene's keyframe, which this clip ends on (only with a start image). */
+    endImageKey: z.string().min(1).optional(),
     /** Ask the model for its own sound effects and ambience (billed higher on Veo). */
     generateAudio: z.boolean().optional(),
     ...reference,

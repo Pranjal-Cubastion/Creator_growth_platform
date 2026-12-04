@@ -189,6 +189,9 @@ export const VIDEO_MODELS = {
       durationSeconds: { min: 8, max: 8, step: 8 },
       // It takes a still to start from, which is what WP38 films a storyboard frame with.
       acceptsStartImage: true,
+      // First and last frame together (`lastFrame`): tested 2026-11-07, landed on the given
+      // end frame exactly. A Storyboard scene ends on the next scene's keyframe with it.
+      acceptsEndImage: true,
       acceptsReferenceImages: false,
       maxReferenceImages: 0,
       generatesAudio: false,

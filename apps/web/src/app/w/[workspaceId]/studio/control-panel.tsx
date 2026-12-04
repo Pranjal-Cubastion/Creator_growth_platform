@@ -672,7 +672,7 @@ export function ControlPanel({
               className="tap-target size-10 sm:size-11 rounded-xl bg-[#1c1d22] border border-[#282931] flex items-center justify-center cursor-pointer hover:bg-[#24252d] hover:border-[#383946] text-[#71737e] hover:text-[#f4f4f5] transition-all disabled:opacity-40 disabled:cursor-not-allowed group"
             >
               {referenceUploading ? (
-                <span className="text-xs animate-pulse text-[#22c55e]">...</span>
+                <span className="text-xs animate-pulse text-lime">...</span>
               ) : (
                 <PlusIcon />
               )}
@@ -789,7 +789,7 @@ export function ControlPanel({
                 onClick={(e) => toggleDropdown('model', e.currentTarget)}
                 className="tap-target h-7 sm:h-7.5 px-2.5 rounded-lg bg-[#1c1d22] border border-[#282931] flex items-center gap-1.5 text-xs font-medium text-[#e4e4e7] hover:border-[#383944] transition-colors cursor-pointer select-none"
               >
-                <span className="size-2 rounded-full bg-[#22c55e] shadow-[0_0_8px_rgba(34,197,94,0.7)] shrink-0" />
+                <span className="size-2 rounded-full bg-lime shadow-[0_0_8px_rgba(184,245,0,0.7)] shrink-0" />
                 <span>{currentModelLabel}</span>
                 <ChevronDownSmall />
               </button>
@@ -977,7 +977,7 @@ export function ControlPanel({
           busy !== null ||
           (kind === 'video' && videoSecondsBalance < (cost?.videoSeconds ?? 0))
         }
-        className="w-24 sm:w-28 flex flex-col items-center justify-center gap-0.5 rounded-2xl bg-[#2ef07a] hover:bg-[#28dd6f] active:bg-[#22c75f] text-black font-semibold cursor-pointer select-none transition-all duration-150 shadow-[0_4px_22px_rgba(46,240,122,0.38)] shrink-0 self-stretch disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none"
+        className="w-24 sm:w-28 flex flex-col items-center justify-center gap-0.5 rounded-2xl bg-lime hover:bg-[#c9ff33] active:bg-[#a6dc00] text-black font-semibold cursor-pointer select-none transition-all duration-150 shadow-[0_4px_22px_rgba(184,245,0,0.38)] shrink-0 self-stretch disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none"
       >
         <span className="text-black mb-0.5">
           {busy !== null ? (
@@ -1033,7 +1033,7 @@ function DropdownList({
               }`}
           >
             <span>{option.label}</span>
-            {isSelected && <span className="text-[#22c55e]">✓</span>}
+            {isSelected && <span className="text-lime">✓</span>}
           </button>
         );
       })}
