@@ -21,6 +21,7 @@ import {
   createStoryboardAssembleHandler,
   createStoryboardHandler,
   createVideoHandlers,
+  createVideoCaptionsHandlers,
   generators,
   processJob,
   publishDelta,
@@ -159,6 +160,19 @@ const handlers = {
     ffmpeg: { bin: resolveToolPath(env.FFMPEG_PATH) },
     logo: (workspaceId) => workspaceLogo(db, providers.store, workspaceId),
     providerLabel: 'ffmpeg',
+  }),
+  // Captions for a creator's own uploaded video: Chirp 3 for the words, ffmpeg for the rest.
+  ...createVideoCaptionsHandlers({
+    db,
+    store: providers.store,
+    speech: providers.speech,
+    ffmpeg: { bin: resolveToolPath(env.FFMPEG_PATH) },
+    speechCostInr: providers.speechCostInr,
+    // Flash-Lite watches the clip first and says what it is about: the recogniser hears far
+    // better knowing the topic (packages/core/src/captions/guidance.ts).
+    describer: providers.text['gemini-flash-lite'],
+    textCostInr: providers.textCostInr,
+    providerLabel: providers.mode === 'real' ? 'vertex' : 'fake',
   }),
   ...publishHandlers(),
 };

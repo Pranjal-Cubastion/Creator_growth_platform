@@ -35,6 +35,7 @@ interface NavTab {
 
 // Exactly this list, in this order (requested directly, overriding whatever the Orbis
 // reference showed): Studio, Marketing, Templates, Storyboard, Timeline, Assets, Settings.
+// Captions was added after Storyboard with video captions (Phase 2).
 // Video, Audio and Canvas were never asked for — Video lives inside Studio's own kind
 // switcher, Audio has no feature behind it yet, and Canvas duplicated Brand (already in the
 // account menu below).
@@ -62,6 +63,13 @@ const NAV_TABS: NavTab[] = [
     label: 'tabStoryboard',
     getHref: (id) => `/w/${id}/storyboard`,
     isActive: (pathname) => pathname.includes('/storyboard'),
+  },
+  {
+    // Added with video captions (Phase 2), after Storyboard: both work on video.
+    key: 'captions',
+    label: 'tabCaptions',
+    getHref: (id) => `/w/${id}/captions`,
+    isActive: (pathname) => pathname.includes('/captions'),
   },
   {
     key: 'timeline',

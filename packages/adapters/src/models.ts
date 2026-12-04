@@ -326,6 +326,30 @@ export function isVoiceModelKey(key: string): key is VoiceModelKey {
   return key in VOICE_MODELS;
 }
 
+/**
+ * Speech to text, for captions on a creator's own uploaded video (video captions, Phase 1).
+ * chirp_3 is served only on regional endpoints; `us` is where the project's other calls go.
+ * The rate is V2 standard recognition as last published ($0.016 a minute); Google's pricing
+ * page could not be read on 2026-12-04, so confirm it before the per-minute credit is final.
+ */
+export const SPEECH_MODELS = {
+  'chirp-3': { model: 'chirp_3', location: 'us', usdPerMinute: 0.016 },
+} as const;
+
+export type SpeechModelKey = keyof typeof SPEECH_MODELS;
+
+export const SPEECH_MODEL_KEYS = Object.keys(SPEECH_MODELS) as SpeechModelKey[];
+
+/** What a transcription cost in rupees, by the seconds billed. */
+export function speechCostInr(key: SpeechModelKey, seconds: number): number {
+  const usd = (seconds / 60) * SPEECH_MODELS[key].usdPerMinute;
+  return Number((usd * INR_PER_USD).toFixed(4));
+}
+
+export function isSpeechModelKey(key: string): key is SpeechModelKey {
+  return key in SPEECH_MODELS;
+}
+
 /** What a call cost in rupees, for cost_telemetry (plan section 18). */
 export function textCostInr(key: TextModelKey, usage: TokenUsage): number {
   const { input, output } = TEXT_MODELS[key].usdPerMillion;

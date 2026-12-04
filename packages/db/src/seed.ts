@@ -13,6 +13,17 @@ export const METERING_RATES_V1: MeteringRates = {
   credits: { caption_set: 1, hook_title_set: 1, script: 6, image_standard: 15, thumbnail_set: 36 },
 };
 
+/**
+ * Version 2 adds captions for an uploaded video, charged per started minute of speech
+ * (video captions, Phase 1). 5 credits covers Chirp 3's published V2 rate with margin; it is a
+ * placeholder until per-minute pricing is settled. Inserted on every seed, so an existing
+ * database picks it up; the version 1 rows stay, as history.
+ */
+export const METERING_RATES_V2: MeteringRates = {
+  version: 2,
+  credits: { ...METERING_RATES_V1.credits, video_captions_minute: 5 },
+};
+
 // Plan levels are unconfirmed (open item 17.6). Placeholder grants until pricing is settled.
 const DEMO_GRANT = { credits: 2000, videoSeconds: 120 };
 
@@ -34,6 +45,10 @@ export async function seedDemo(
   const d = unwrap(db);
   return d.transaction(async (tx) => {
     await seedCatalogIn(tx);
+    await tx
+      .insert(meteringRates)
+      .values({ version: METERING_RATES_V2.version, credits: METERING_RATES_V2.credits })
+      .onConflictDoNothing();
     const existing = await tx
       .select({ id: users.id })
       .from(users)
