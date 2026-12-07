@@ -24,6 +24,18 @@ export const METERING_RATES_V2: MeteringRates = {
   credits: { ...METERING_RATES_V1.credits, video_captions_minute: 5 },
 };
 
+/**
+ * Version 3 prices the stronger script models (Phase 4, B3). A script on Flash-Lite stays at
+ * `script`; the rewrite and fixes on Gemini 3.5 Flash or 3.1 Pro cost more, mostly in thinking
+ * tokens billed as output. Estimated at INR 4 to 9 (Flash) and INR 7 to 15 (Pro) a script at
+ * the 2026-12-04 Vertex rates, and priced at 1 credit = INR 0.50 with margin. Placeholders,
+ * like the caption minute, until a real run is measured.
+ */
+export const METERING_RATES_V3: MeteringRates = {
+  version: 3,
+  credits: { ...METERING_RATES_V2.credits, script_flash: 18, script_pro: 32 },
+};
+
 // Plan levels are unconfirmed (open item 17.6). Placeholder grants until pricing is settled.
 const DEMO_GRANT = { credits: 2000, videoSeconds: 120 };
 
@@ -47,7 +59,12 @@ export async function seedDemo(
     await seedCatalogIn(tx);
     await tx
       .insert(meteringRates)
-      .values({ version: METERING_RATES_V2.version, credits: METERING_RATES_V2.credits })
+      .values(
+        [METERING_RATES_V2, METERING_RATES_V3].map((rates) => ({
+          version: rates.version,
+          credits: rates.credits,
+        })),
+      )
       .onConflictDoNothing();
     const existing = await tx
       .select({ id: users.id })

@@ -92,7 +92,9 @@ export function createGeminiText(options: GeminiTextOptions): TextAdapter {
         : {}),
       ...(request.reasoning === 'minimal'
         ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
-        : {}),
+        : request.reasoning === 'low'
+          ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+          : {}),
       ...(request.signal ? { abortSignal: request.signal } : {}),
     },
   });

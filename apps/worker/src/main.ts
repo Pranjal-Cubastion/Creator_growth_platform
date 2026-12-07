@@ -16,6 +16,7 @@ import {
   createPublishHandler,
   type JobHandler,
   createImageHandlers,
+  createScriptHandler,
   createTextHandlers,
   createRedrawFrameHandler,
   createStoryboardAssembleHandler,
@@ -88,16 +89,29 @@ const stopTrendIngestion = startTrendIngestion(
 // Pays the connection and token cost before the first job does (D17). Best effort, in the
 // background: the worker takes work whether or not it finishes.
 void warmProviders(providers, log);
+const textHandlers = createTextHandlers({
+  db,
+  registry: generators,
+  adapters: providers.text,
+  moderation: providers.moderation,
+  publishDelta: (jobId, text) => publishDelta(connection, jobId, text),
+  costInr: providers.textCostInr,
+  providerLabel: providers.mode === 'real' ? 'vertex' : 'fake',
+});
 const handlers = {
   ...baseHandlers,
-  ...createTextHandlers({
+  ...textHandlers,
+  // Scripts go through the writers' room (Phase 4); one compiled before it existed still
+  // runs through the plain text handler.
+  script: createScriptHandler({
     db,
     registry: generators,
     adapters: providers.text,
     moderation: providers.moderation,
-    publishDelta: (jobId, text) => publishDelta(connection, jobId, text),
+    publishStage: (jobId, stage) => publishStage(connection, jobId, stage),
     costInr: providers.textCostInr,
     providerLabel: providers.mode === 'real' ? 'vertex' : 'fake',
+    legacy: textHandlers.script,
   }),
   ...createImageHandlers({
     db,

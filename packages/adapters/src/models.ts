@@ -23,6 +23,24 @@ export const TEXT_MODELS = {
     location: 'global',
     usdPerMillion: { input: 0.25, output: 1.5 },
   },
+  /**
+   * The stronger script models a creator can pick (Phase 4, B3), for the final draft and its
+   * rewrite only. Both answered on this project's global endpoint on 2026-12-04 (3.5 Flash is
+   * GA; 3.1 Pro is served only as a preview id). Rates from the Vertex pricing page that day,
+   * standard tier, prompts under 200K tokens; thinking tokens bill as output.
+   */
+  'gemini-3.5-flash': {
+    provider: 'gemini',
+    model: 'gemini-3.5-flash',
+    location: 'global',
+    usdPerMillion: { input: 1.5, output: 7.5 },
+  },
+  'gemini-3.1-pro': {
+    provider: 'gemini',
+    model: 'gemini-3.1-pro-preview',
+    location: 'global',
+    usdPerMillion: { input: 2, output: 12 },
+  },
   /** Scripts. */
   'claude-haiku': {
     provider: 'claude',

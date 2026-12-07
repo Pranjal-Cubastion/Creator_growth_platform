@@ -101,6 +101,7 @@ export {
   type StoryboardAssembleHandlerDeps,
 } from './handlers/storyboard-assemble';
 export { createTextHandlers, type TextHandlerDeps } from './handlers/text';
+export { createScriptHandler, type ScriptHandlerDeps } from './handlers/script';
 export {
   ModerationUnavailable,
   postCheckOutput,

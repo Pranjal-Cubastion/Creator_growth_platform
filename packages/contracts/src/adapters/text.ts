@@ -29,9 +29,10 @@ export interface TextRequest {
   schema?: Record<string, unknown>;
   /**
    * 'minimal' asks a reasoning model to think as little as it can, for latency bound calls
-   * such as the compile rewrite pass. Providers without a reasoning setting ignore it.
+   * such as the compile rewrite pass; 'low' keeps some thinking for a final draft without
+   * letting it run up the output bill. Providers without a reasoning setting ignore it.
    */
-  reasoning?: 'minimal' | 'default';
+  reasoning?: 'minimal' | 'low' | 'default';
   signal?: AbortSignal;
 }
 

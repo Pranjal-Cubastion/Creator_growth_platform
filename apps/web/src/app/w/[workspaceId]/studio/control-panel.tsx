@@ -225,6 +225,8 @@ export interface ControlPanelProps {
 
   videoModel: string;
   onVideoModelChange: (model: string) => void;
+  scriptModel: string;
+  onScriptModelChange: (model: string) => void;
   videoDuration: number;
   onVideoDurationChange: (duration: number) => void;
   voiceover: boolean;
@@ -301,6 +303,8 @@ export function ControlPanel({
   onImageModelChange,
   videoModel,
   onVideoModelChange,
+  scriptModel,
+  onScriptModelChange,
   videoDuration,
   onVideoDurationChange,
   voiceover,
@@ -367,8 +371,17 @@ export function ControlPanel({
   });
   const selectedTemplate = templates.find((tmpl) => tmpl.id === selectedTemplateId);
 
+  const scriptModelLabel =
+    scriptModel === 'gemini-3.1-pro'
+      ? t('scriptModelPro')
+      : scriptModel === 'gemini-3.5-flash'
+        ? t('scriptModelFlash')
+        : t('scriptModelLite');
+
   const currentModelLabel =
-    kind === 'video'
+    kind === 'script'
+      ? scriptModelLabel
+      : kind === 'video'
       ? videoModel === 'gemini-omni-1.1-flash'
         ? 'Gemini Omni 1.1'
         : 'Veo 3.1 Lite'
@@ -782,11 +795,12 @@ export function ControlPanel({
             <GridIconSmall />
           </button>
 
-          {visual ? (
+          {visual || kind === 'script' ? (
             <div className="relative shrink-0">
               <button
                 type="button"
                 onClick={(e) => toggleDropdown('model', e.currentTarget)}
+                title={kind === 'script' ? t('scriptModelHint') : undefined}
                 className="tap-target h-7 sm:h-7.5 px-2.5 rounded-lg bg-[#1c1d22] border border-[#282931] flex items-center gap-1.5 text-xs font-medium text-[#e4e4e7] hover:border-[#383944] transition-colors cursor-pointer select-none"
               >
                 <span className="size-2 rounded-full bg-lime shadow-[0_0_8px_rgba(184,245,0,0.7)] shrink-0" />
@@ -795,7 +809,27 @@ export function ControlPanel({
               </button>
               {activeDropdown?.name === 'model' ? (
                 <Panel anchor={activeDropdown.rect} className="min-w-48 rounded-xl border border-[#2d2e36] bg-[#16171b] p-1 shadow-2xl backdrop-blur-xl">
-                  {kind === 'video' ? (
+                  {kind === 'script' ? (
+                    <>
+                      {(
+                        [
+                          ['gemini-flash-lite', t('scriptModelLite'), t('scriptModelLiteNote')],
+                          ['gemini-3.5-flash', t('scriptModelFlash'), t('scriptModelFlashNote')],
+                          ['gemini-3.1-pro', t('scriptModelPro'), t('scriptModelProNote')],
+                        ] as const
+                      ).map(([value, label, note]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          onClick={() => { onScriptModelChange(value); setActiveDropdown(null); }}
+                          className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs ${scriptModel === value ? 'bg-[#25262f] text-white font-medium' : 'text-[#a1a1aa] hover:bg-[#1f2027] hover:text-white'}`}
+                        >
+                          <span className="block">{label}</span>
+                          <span className="block text-[11px] font-normal text-[#7a7c87]">{note}</span>
+                        </button>
+                      ))}
+                    </>
+                  ) : kind === 'video' ? (
                     <>
                       <button
                         type="button"
